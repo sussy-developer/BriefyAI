@@ -1,0 +1,13 @@
+{
+  "description": "Template schema for the 20-case tricky request benchmark suite (Round 2 & 3 validation).",
+  "cases": [
+    {
+      "id": "sample_01",
+      "category": "one_liner",
+      "raw_text": "Build a modern website quickly",
+      "expected_confirmed_quotes": ["website"],
+      "expected_unclear_quotes": ["modern", "quickly"],
+      "expected_missing_categories": ["page_count", "content_owner", "budget", "definition_of_done"]
+    }
+  ]
+}
