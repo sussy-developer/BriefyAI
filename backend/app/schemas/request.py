@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import ExportFormat, OutreachTone, ProjectArchetype, ScopeStatus
 
@@ -12,6 +12,14 @@ class AnalyzeRequest(BaseModel):
     archetype_override: ProjectArchetype | None = None
     voice_note_mode: bool = False
     hinglish_pack_enabled: bool = True
+
+    @field_validator("raw_text")
+    @classmethod
+    def validate_raw_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Project request cannot be empty")
+
+        return value
 
 
 class ItemUpdateRequest(BaseModel):
