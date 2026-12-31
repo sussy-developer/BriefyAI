@@ -1,29 +1,34 @@
-import { cva, type VariantProps } from "class-variance-authority";
-import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import React from "react";
+import { cn } from "../../lib/utils";
 
-const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-  {
-    variants: {
-      variant: {
-        neutral: "border-slate-200 bg-slate-100 text-slate-700",
-        confirmed: "border-emerald-200 bg-emerald-50 text-emerald-700",
-        unclear: "border-amber-200 bg-amber-50 text-amber-700",
-        missing: "border-red-200 bg-red-50 text-red-700",
-      },
-    },
-    defaultVariants: {
-      variant: "neutral",
-    },
-  },
-);
-
-interface BadgeProps extends VariantProps<typeof badgeVariants> {
-  children: ReactNode;
+interface BadgeProps {
+  children: React.ReactNode;
+  variant?: "confirmed" | "unclear" | "missing" | "neutral" | "accent";
   className?: string;
 }
 
-export function Badge({ children, variant, className }: BadgeProps) {
-  return <span className={cn(badgeVariants({ variant }), className)}>{children}</span>;
+export function Badge({
+  children,
+  variant = "neutral",
+  className,
+}: BadgeProps) {
+  const styles = {
+    confirmed: "bg-emerald-50 text-emerald-900 border-emerald-200",
+    unclear: "bg-[#FFF3E6] text-[#9A3412] border-[#FDBA74]",
+    missing: "bg-[#FEECEB] text-[#991B1B] border-[#FCA5A5]",
+    neutral: "bg-[#F5EFE6] text-[#111111] border-[#E5DACE]",
+    accent: "bg-[#FDE4CF] text-[#111111] border-[#F4A261]",
+  };
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-tight",
+        styles[variant],
+        className
+      )}
+    >
+      {children}
+    </span>
+  );
 }
