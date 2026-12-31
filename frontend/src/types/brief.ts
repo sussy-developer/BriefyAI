@@ -19,6 +19,14 @@ export interface SourceSpan {
   timestamp?: string;
 }
 
+export interface ScopeConflict {
+  id: string;
+  title: string;
+  detail: string;
+  spanA?: SourceSpan;
+  spanB?: SourceSpan;
+}
+
 export interface ScopeFinding {
   id: string;
   category: string;
@@ -37,13 +45,21 @@ export interface BlockerQuestion {
   selected?: string;
 }
 
+export interface DeliverableItem {
+  id: string;
+  text: string;
+  owner: "Client" | "Studio" | "TBC";
+  done: boolean;
+}
+
 export interface BriefDraft {
   projectTitle: string;
   archetype: DomainArchetype;
   summary: string;
   budget: string;
   timeline: string;
-  deliverables: { id: string; text: string; done: boolean }[];
+  hostingOwner: string;
+  deliverables: DeliverableItem[];
 }
 
 export interface AnalyzeResponse {
@@ -52,7 +68,9 @@ export interface AnalyzeResponse {
   cleanedText: string;
   archetype: DomainArchetype;
   decisionDebtScore: number;
+  unanchoredRate: number;
   findings: ScopeFinding[];
+  conflicts: ScopeConflict[];
   brief: BriefDraft;
   blockerQuestions: BlockerQuestion[];
 }

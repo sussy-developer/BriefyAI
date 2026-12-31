@@ -1,4 +1,9 @@
-import { AnalyzeResponse, DomainArchetype } from "../types/brief";
+import {
+  AnalyzeResponse,
+  DomainArchetype,
+  ScopeConflict,
+  ScopeFinding,
+} from "../types/brief";
 
 const API_BASE =
   (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env
@@ -6,7 +11,13 @@ const API_BASE =
 
 export async function checkApiHealth(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/health`, { method: "GET" });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(`${API_BASE}/health`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
     return res.ok;
   } catch {
     return false;
@@ -25,129 +36,209 @@ export async function analyzeRequest(payload: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      throw new Error(`Backend responded with ${res.status}`);
-    }
-    return (await res.json()) as AnalyzeResponse;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as Partial<AnalyzeResponse>;
+    return normalizeResponse(data, payload.rawText, payload.archetype);
   } catch {
-    return buildLocalFallbackAnalysis(payload.rawText, payload.archetype);
+    return buildEnginePreview(
+      payload.rawText,
+      payload.archetype,
+      payload.voiceNoteMode,
+      payload.hinglishPack
+    );
   }
 }
 
-function findSpan(text: string, keyword: string) {
-  const idx = text.toLowerCase().indexOf(keyword.toLowerCase());
-  if (idx === -1) return undefined;
-  return {
-    start: idx,
-    end: idx + keyword.length,
-    quote: text.slice(idx, idx + keyword.length),
-  };
-}
-
-function buildLocalFallbackAnalysis(
+function normalizeResponse(
+  data: Partial<AnalyzeResponse>,
   rawText: string,
   archetype: DomainArchetype
 ): AnalyzeResponse {
-  const text =
-    rawText.trim() ||
-    "[12:04, 29/12] Rahul: site urgent hai budget bare 15k. Need a modern website quickly with contact form, no blog needed.";
+  const fallback = buildEnginePreview(rawText, archetype, false, true);
+  return {
+    projectId: data.projectId || fallback.projectId,
+    rawText: data.rawText || rawText,
+    cleanedText: data.cleanedText || rawText,
+    archetype: data.archetype || archetype,
+    decisionDebtScore:
+      typeof data.decisionDebtScore === "number"
+        ? data.decisionDebtScore
+        : fallback.decisionDebtScore,
+    unanchoredRate:
+      typeof data.unanchoredRate === "number"
+        ? data.unanchoredRate
+        : fallback.unanchoredRate,
+    findings: Array.isArray(data.findings) ? data.findings : fallback.findings,
+    conflicts: Array.isArray(data.conflicts)
+      ? data.conflicts
+      : fallback.conflicts,
+    brief: data.brief || fallback.brief,
+    blockerQuestions: Array.isArray(data.blockerQuestions)
+      ? data.blockerQuestions
+      : fallback.blockerQuestions,
+  };
+}
+
+function findSpan(text: string, term: string) {
+  const idx = text.toLowerCase().indexOf(term.toLowerCase());
+  if (idx === -1) return undefined;
+  return {
+    start: idx,
+    end: idx + term.length,
+    quote: text.slice(idx, idx + term.length),
+  };
+}
+
+function buildEnginePreview(
+  rawText: string,
+  archetype: DomainArchetype,
+  voiceNoteMode: boolean,
+  hinglishPack: boolean
+): AnalyzeResponse {
+  const text = rawText.trim();
+  const cleanedText = voiceNoteMode
+    ? text.replace(/\s+/g, " ").replace(/([.!?])\s*/g, "$1\n")
+    : text;
+
+  const findings: ScopeFinding[] = [];
+  const conflicts: ScopeConflict[] = [];
+
+  const modernSpan = findSpan(text, "modern");
+  if (modernSpan) {
+    findings.push({
+      id: "f-modern",
+      category: "Visual Spec",
+      title: "Subjective styling claim",
+      status: "Unclear",
+      severity: "High",
+      note: "Adjective lacks layout references, typography tokens, or benchmark URLs.",
+      span: modernSpan,
+    });
+  }
+
+  const urgentSpan = findSpan(text, "urgent") || findSpan(text, "asap");
+  if (urgentSpan) {
+    findings.push({
+      id: "f-urgent",
+      category: "Schedule",
+      title: "Unbounded rush timeline",
+      status: "Unclear",
+      severity: "High",
+      note: "No launch date, QA buffer, or milestone sign-off window was provided.",
+      span: urgentSpan,
+    });
+  }
+
+  const budgetSpan =
+    findSpan(text, "15k") || findSpan(text, "budget") || findSpan(text, "k");
+  if (budgetSpan && hinglishPack) {
+    findings.push({
+      id: "f-budget",
+      category: "Commercials",
+      title: "Currency & GST/tax unverified",
+      status: "Unclear",
+      severity: "Medium",
+      note: "Shorthand budget detected without INR/USD currency or revision cap.",
+      span: budgetSpan,
+    });
+  }
+
+  const noBlogSpan =
+    findSpan(text, "no blog") || findSpan(text, "ignore blog");
+  if (noBlogSpan) {
+    findings.push({
+      id: "f-negation",
+      category: "Verified Exclusion",
+      title: "Blog module explicitly excluded",
+      status: "Confirmed",
+      severity: "Low",
+      note: "Negation gate verified verbatim; CMS blog will not be generated.",
+      span: noBlogSpan,
+    });
+  }
+
+  findings.push({
+    id: "f-hosting",
+    category: "Infra & Ownership",
+    title: "DNS, hosting & copy owner missing",
+    status: "Missing - TBC",
+    severity: "High",
+    note: "Blocked until client confirms domain registrar, hosting credentials, and final copy.",
+  });
+
+  const staticSpan = findSpan(text, "static");
+  const dashboardSpan = findSpan(text, "dashboard");
+  if (staticSpan && dashboardSpan) {
+    conflicts.push({
+      id: "c-1",
+      title: "Static vs. Interactive Scope Conflict",
+      detail: "Thread requests static delivery alongside authenticated dashboard state.",
+      spanA: staticSpan,
+      spanB: dashboardSpan,
+    });
+  }
+
+  const unresolvedCount = findings.filter((f) => f.status !== "Confirmed").length;
+  const decisionDebtScore = Math.min(95, 22 + unresolvedCount * 16);
+  const unanchoredRate =
+    findings.length === 0
+      ? 0
+      : Math.round(
+          (findings.filter((f) => !f.span && f.status === "Confirmed").length /
+            findings.length) *
+            100
+        );
 
   return {
-    projectId: "local-preview",
+    projectId: `br-${Date.now().toString(36)}`,
     rawText: text,
-    cleanedText: text,
+    cleanedText,
     archetype,
-    decisionDebtScore: 68,
-    findings: [
-      {
-        id: "f1",
-        category: "Subjective Scope",
-        title: "Undefined visual standard ('modern')",
-        status: "Unclear",
-        severity: "High",
-        note: "Subjective adjective flagged. Ask client for 1–2 reference links or style direction.",
-        span: findSpan(text, "modern") || {
-          start: 0,
-          end: Math.min(20, text.length),
-          quote: text.slice(0, 20),
-        },
-      },
-      {
-        id: "f2",
-        category: "Timeline",
-        title: "No exact launch date ('urgent' / ASAP)",
-        status: "Unclear",
-        severity: "High",
-        note: "Urgency mentioned without a fixed deadline or milestone date.",
-        span: findSpan(text, "urgent") || findSpan(text, "quickly"),
-      },
-      {
-        id: "f3",
-        category: "Budget",
-        title: "Currency & tax status unconfirmed ('15k')",
-        status: "Unclear",
-        severity: "Medium",
-        note: "Confirm whether INR or USD and whether GST/fees are excluded.",
-        span: findSpan(text, "15k"),
-      },
-      {
-        id: "f4",
-        category: "Confirmed Exclusion",
-        title: "No blog module required",
-        status: "Confirmed",
-        severity: "Low",
-        note: "Explicit negation verified verbatim — excluded from build scope.",
-        span: findSpan(text, "no blog needed"),
-      },
-      {
-        id: "f5",
-        category: "Hosting & DNS",
-        title: "Hosting, domain & copy ownership missing",
-        status: "Missing - TBC",
-        severity: "High",
-        note: "Locked as TBC until client confirms asset & deployment ownership.",
-      },
-    ],
+    decisionDebtScore,
+    unanchoredRate,
+    findings,
+    conflicts,
     brief: {
-      projectTitle: `${archetype} Project Brief`,
+      projectTitle: `${archetype} — Verified Scope`,
       archetype,
       summary:
-        "Scope extracted under Quote-or-Block verification. Unanchored assumptions remain locked as TBC until verified.",
-      budget: "15k (Currency TBC)",
-      timeline: "Urgent (Exact Launch Date TBC)",
+        "Compiled strictly from verified client spans. Unresolved terms remain flagged or locked as TBC until sign-off.",
+      budget: budgetSpan ? `${budgetSpan.quote} (Currency TBC)` : "TBC",
+      timeline: urgentSpan ? "Rush window (Date TBC)" : "Milestone TBC",
+      hostingOwner: "Client / Studio (TBC)",
       deliverables: [
-        { id: "d1", text: "Confirm exact page count & sitemap", done: false },
-        { id: "d2", text: "Lock contact form & email routing", done: false },
-        { id: "d3", text: "Collect brand assets & copywriting", done: false },
-        { id: "d4", text: "Confirm hosting, domain & DNS owner", done: false },
+        { id: "d1", text: "Lock sitemap & page inventory", owner: "Studio", done: false },
+        { id: "d2", text: "Supply brand assets & copy deck", owner: "Client", done: false },
+        { id: "d3", text: "Verify contact/lead form routing", owner: "Studio", done: false },
+        { id: "d4", text: "Confirm DNS & production deploy owner", owner: "TBC", done: false },
       ],
     },
     blockerQuestions: [
       {
         id: "q1",
-        question: "By 'modern', which visual direction fits best?",
+        question: "Which visual reference matches your expectation?",
         options: [
-          "A) Clean & minimal layout",
-          "B) Bold with animations",
-          "C) Share 1–2 reference links",
+          "A) Minimal editorial layout",
+          "B) High-contrast product showcase",
+          "C) I will paste 1–2 links",
         ],
       },
       {
         id: "q2",
-        question: "What is your target launch window?",
+        question: "What is the hard launch deadline?",
         options: [
-          "A) Within 7–10 days (rush)",
-          "B) 2–3 weeks (standard)",
-          "C) Flexible next month",
+          "A) Within 7 days (rush scope)",
+          "B) 2–3 weeks (standard QA)",
+          "C) Flexible after kickoff",
         ],
       },
       {
         id: "q3",
-        question: "Who will provide the final text, photos, and hosting?",
+        question: "Who owns hosting, DNS, and final text?",
         options: [
-          "A) Client will provide all assets",
-          "B) Studio handles copy/images (+fee)",
-          "C) Let's decide on a quick call",
+          "A) Client provides all",
+          "B) Studio provisions (+fee)",
+          "C) Confirm on call",
         ],
       },
     ],

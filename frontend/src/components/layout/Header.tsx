@@ -1,49 +1,66 @@
-import { ShieldCheck } from "lucide-react";
+import { RotateCcw, ShieldCheck } from "lucide-react";
 import { Badge } from "../ui/Badge";
 
 interface HeaderProps {
   apiOnline: boolean;
+  projectId: string | null;
   decisionDebtScore: number | null;
+  unanchoredRate: number;
+  onReset: () => void;
 }
 
-export function Header({ apiOnline, decisionDebtScore }: HeaderProps) {
+export function Header({
+  apiOnline,
+  projectId,
+  decisionDebtScore,
+  unanchoredRate,
+  onReset,
+}: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E8DEC8] bg-[#FAF8F5]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-3 md:px-6">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4A261] text-[#111111] shadow-sm">
+    <header className="no-print sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]/95 backdrop-blur">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E28338] bg-[#F4A261] text-[#111111]">
             <ShieldCheck className="h-5 w-5" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold leading-none text-[#111111]">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-lg font-extrabold tracking-tight text-[#111111]">
               BriefReady
-            </h1>
-            <p className="mt-0.5 text-xs text-[#5A5248]">
-              Zero-Hallucination Scope Safety & Verified Brief Engine
-            </p>
+            </span>
+            {projectId && (
+              <span className="rounded bg-[#F3ECE1] px-2 py-0.5 font-mono text-[11px] text-[#4A433B]">
+                {projectId}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {decisionDebtScore !== null && (
-            <Badge variant="accent">
-              Decision Debt: {decisionDebtScore}/100
-            </Badge>
+            <>
+              <Badge tone="orange">Debt {decisionDebtScore}/100</Badge>
+              <Badge tone={unanchoredRate === 0 ? "confirmed" : "missing"}>
+                Unanchored {unanchoredRate}%
+              </Badge>
+            </>
           )}
-          <div
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
-              apiOnline
-                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                : "border-[#E5DACE] bg-[#F5EFE6] text-[#111111]"
-            }`}
-          >
+
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-xs font-semibold text-[#111111]">
             <span
               className={`h-2 w-2 rounded-full ${
-                apiOnline ? "bg-emerald-500" : "bg-[#F4A261]"
+                apiOnline ? "bg-emerald-600" : "bg-[#E28338]"
               }`}
             />
-            {apiOnline ? "API Connected" : "API Offline (Local Mode)"}
+            {apiOnline ? "FastAPI Live" : "Standby"}
           </div>
+
+          <button
+            onClick={onReset}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E3D6C3] bg-[#F3ECE1] px-2.5 py-1 text-xs font-semibold text-[#111111] transition hover:border-[#F4A261] hover:bg-[#FFF1E2]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
         </div>
       </div>
     </header>

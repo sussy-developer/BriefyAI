@@ -1,64 +1,68 @@
-import { Quote } from "lucide-react";
+import { Crosshair } from "lucide-react";
 import { SourceSpan } from "../../types/brief";
 
 interface SourceEvidenceViewerProps {
   rawText: string;
+  cleanedText: string;
   activeSpan?: SourceSpan;
+  showCleaned: boolean;
+  onToggleCleaned: (v: boolean) => void;
 }
 
 export function SourceEvidenceViewer({
   rawText,
+  cleanedText,
   activeSpan,
+  showCleaned,
+  onToggleCleaned,
 }: SourceEvidenceViewerProps) {
-  if (!rawText.trim()) {
-    return (
-      <section className="rounded-2xl border border-[#E8DEC8] bg-[#FFFDF9] p-4 shadow-sm">
-        <div className="mb-2 flex items-center gap-2">
-          <Quote className="h-4 w-4 text-[#D97724]" />
-          <h2 className="text-sm font-bold text-[#111111]">
-            2. Pinned Source & Verbatim Highlighter
-          </h2>
-        </div>
-        <p className="text-xs text-[#6B6257]">
-          Run Quote-or-Block on a client message, then click any finding card on
-          the right to highlight its exact verbatim span here.
-        </p>
-      </section>
-    );
-  }
+  const source = showCleaned ? cleanedText : rawText;
 
-  const renderHighlighted = () => {
-    if (!activeSpan) return rawText;
+  const renderBody = () => {
+    if (!source) return null;
+    if (!activeSpan) return source;
     const { start, end } = activeSpan;
-    if (start < 0 || end > rawText.length || start >= end) return rawText;
+    if (start < 0 || end > source.length || start >= end) return source;
+
     return (
       <>
-        {rawText.slice(0, start)}
-        <mark className="rounded bg-[#FDE4CF] px-0.5 text-[#111111] ring-1 ring-[#F4A261]">
-          {rawText.slice(start, end)}
+        {source.slice(0, start)}
+        <mark className="rounded bg-[#F4A261]/55 px-1 py-0.5 font-semibold text-[#111111] outline-1 outline-[#E28338]">
+          {source.slice(start, end)}
         </mark>
-        {rawText.slice(end)}
+        {source.slice(end)}
       </>
     );
   };
 
   return (
-    <section className="rounded-2xl border border-[#E8DEC8] bg-[#FFFDF9] p-4 shadow-sm">
-      <div className="mb-2 flex items-center justify-between">
+    <section className="rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-[0_1px_0_#E3D6C3]">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Quote className="h-4 w-4 text-[#D97724]" />
-          <h2 className="text-sm font-bold text-[#111111]">
-            2. Pinned Source & Verbatim Highlighter
-          </h2>
-        </div>
-        {activeSpan && (
-          <span className="text-[11px] font-medium text-[#9A3412]">
-            Offset [{activeSpan.start}:{activeSpan.end}]
+          <Crosshair className="h-4 w-4 text-[#E28338]" />
+          <span className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+            Span Provenance
           </span>
-        )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {activeSpan && (
+            <span className="rounded bg-[#FFF1E2] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#7C2D12]">
+              {activeSpan.start}:{activeSpan.end}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleCleaned(!showCleaned)}
+            className="rounded-md border border-[#E3D6C3] bg-[#F3ECE1] px-2 py-0.5 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
+          >
+            {showCleaned ? "Cleaned" : "Raw"}
+          </button>
+        </div>
       </div>
-      <div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#E5DACE] bg-[#FAF8F5] p-3 text-sm leading-relaxed text-[#111111]">
-        {renderHighlighted()}
+
+      <div className="min-h-[140px] max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3.5 font-mono text-xs leading-relaxed text-[#111111]">
+        {source ? renderBody() : "—"}
       </div>
     </section>
   );

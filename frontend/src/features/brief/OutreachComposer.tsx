@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Copy, MessageSquare } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { BlockerQuestion, OutreachTone } from "../../types/brief";
 
 interface OutreachComposerProps {
   questions: BlockerQuestion[];
+  onPickOption: (questionId: string, option: string) => void;
 }
 
 const TONES: OutreachTone[] = [
@@ -12,68 +13,55 @@ const TONES: OutreachTone[] = [
   "Agency Formal",
 ];
 
-export function OutreachComposer({ questions }: OutreachComposerProps) {
+export function OutreachComposer({
+  questions,
+  onPickOption,
+}: OutreachComposerProps) {
   const [tone, setTone] = useState<OutreachTone>("WhatsApp Casual");
   const [copied, setCopied] = useState(false);
 
-  if (questions.length === 0) {
-    return (
-      <section className="rounded-2xl border border-[#E8DEC8] bg-[#FFFDF9] p-4 shadow-sm">
-        <div className="mb-2 flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#D97724]" />
-          <h2 className="text-sm font-bold text-[#111111]">
-            5. Blocker MCQs & 3-Tone Switcher
-          </h2>
-        </div>
-        <p className="text-xs text-[#6B6257]">
-          Copyable 3–5 A/B blocker questions formatted for WhatsApp, Email, or
-          Agency Formal will appear here.
-        </p>
-      </section>
-    );
-  }
+  if (questions.length === 0) return null;
 
-  const formatMessage = () => {
-    const body = questions
-      .map(
-        (q, i) =>
-          `${i + 1}. ${q.question}\n   ${q.options.join(" | ")}`
-      )
-      .join("\n\n");
+  const lines = questions
+    .map(
+      (q, i) =>
+        `${i + 1}. ${q.question}${q.selected ? ` [Default: ${q.selected}]` : ""}\n   ${q.options.join(" / ")}`
+    )
+    .join("\n\n");
 
-    if (tone === "WhatsApp Casual") {
-      return `Hey! Quick 30-sec check before we lock the quote & timeline:\n\n${body}\n\nReply with A/B/C and I'll send the brief right away!`;
-    }
-    if (tone === "Client Email") {
-      return `Hi,\n\nThanks for sharing the project details. Before finalizing the scope and quote, could you confirm these quick items?\n\n${body}\n\nBest regards,`;
-    }
-    return `Dear Client,\n\nTo ensure accurate estimation and prevent scope ambiguity, please confirm the following prerequisite decisions:\n\n${body}\n\nSincerely,\nProject Scoping Team`;
-  };
+  const message =
+    tone === "WhatsApp Casual"
+      ? `Quick check before locking scope:\n\n${lines}`
+      : tone === "Client Email"
+      ? `Hi,\n\nPlease confirm these blockers before we finalize:\n\n${lines}`
+      : `Please confirm the following scope prerequisites prior to kickoff:\n\n${lines}`;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(formatMessage());
+  const copyMessage = () => {
+    navigator.clipboard.writeText(message);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
-    <section className="rounded-2xl border border-[#E8DEC8] bg-[#FFFDF9] p-4 shadow-sm">
+    <section className="rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-[0_1px_0_#E3D6C3]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#D97724]" />
-          <h2 className="text-sm font-bold text-[#111111]">
-            5. Blocker MCQs & 3-Tone Switcher
-          </h2>
+          <Send className="h-4 w-4 text-[#E28338]" />
+          <span className="text-xs font-bold uppercase tracking-wider text-[#111111]">
+            Blocker Outreach
+          </span>
         </div>
+
         <div className="flex flex-wrap gap-1">
           {TONES.map((t) => (
             <button
               key={t}
+              type="button"
               onClick={() => setTone(t)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
                 tone === t
                   ? "bg-[#F4A261] text-[#111111]"
-                  : "border border-[#E5DACE] bg-[#FAF8F5] text-[#111111] hover:bg-[#F5EFE6]"
+                  : "border border-[#E3D6C3] bg-[#F3ECE1] text-[#4A433B]"
               }`}
             >
               {t}
@@ -82,17 +70,45 @@ export function OutreachComposer({ questions }: OutreachComposerProps) {
         </div>
       </div>
 
-      <pre className="whitespace-pre-wrap rounded-xl border border-[#E5DACE] bg-[#FAF8F5] p-3 font-sans text-xs leading-relaxed text-[#111111]">
-        {formatMessage()}
+      <div className="mb-3 space-y-2">
+        {questions.map((q) => (
+          <div
+            key={q.id}
+            className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-2.5"
+          >
+            <p className="text-xs font-bold text-[#111111]">{q.question}</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {q.options.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onPickOption(q.id, opt)}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                    q.selected === opt
+                      ? "border-[#E28338] bg-[#F4A261] font-bold text-[#111111]"
+                      : "border-[#E3D6C3] bg-[#FFFDF9] text-[#111111] hover:border-[#F4A261]"
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <pre className="whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#F3ECE1]/70 p-3 font-mono text-[11px] leading-relaxed text-[#111111]">
+        {message}
       </pre>
 
       <div className="mt-2.5 flex justify-end">
         <button
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#EE8F45]"
+          type="button"
+          onClick={copyMessage}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#E28338]"
         >
-          <Copy className="h-3.5 w-3.5" />
-          {copied ? "Copied!" : "Copy Outreach Message"}
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? "Copied" : "Copy Outreach"}
         </button>
       </div>
     </section>
