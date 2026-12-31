@@ -51,7 +51,7 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]">
       <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
         <div className="flex flex-wrap items-center gap-3">
           {view === "workspace" && (
@@ -74,12 +74,7 @@ export function Header({
             </span>
           </div>
 
-          {view === "hub" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/20 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-950">
-              <span className="h-2 w-2 rounded-full bg-emerald-600" />
-              Browser-Local · Private
-            </span>
-          ) : (
+          {view === "workspace" && (
             <>
               <div className="relative">
                 <select
