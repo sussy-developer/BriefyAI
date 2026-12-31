@@ -22,6 +22,36 @@ interface ScopeFindingsPanelProps {
   onSelectSpan: (span?: SourceSpan) => void;
   setBrief: (b: BriefDraft) => void;
   onPickQuestionOption: (questionId: string, option: string) => void;
+  onNotify?: (msg: string) => void;
+}
+
+async function copyToClipboardSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 export function ScopeFindingsPanel({
@@ -35,6 +65,7 @@ export function ScopeFindingsPanel({
   onSelectSpan,
   setBrief,
   onPickQuestionOption,
+  onNotify,
 }: ScopeFindingsPanelProps) {
   const [tone, setTone] = useState<OutreachTone>("WhatsApp");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -42,10 +73,19 @@ export function ScopeFindingsPanel({
   const blockersCount = findings.filter((f) => f.status === "Not specified").length;
   const unclearCount = findings.filter((f) => f.status === "Unclear").length;
 
-  const copyText = (key: string, text: string) => {
-    navigator.clipboard.writeText(text);
+  const copyText = async (key: string, text: string, label = "Copied") => {
+    const ok = await copyToClipboardSafe(text);
     setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1500);
+    onNotify?.(ok ? label : "Copy failed — select text manually");
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  };
+
+  const buildClarificationText = (c: ScopeConflict) => {
+    const base = (c.clarification || "").trim();
+    if (base) return base;
+    return `Earlier (${c.earlierTime}): "${c.earlierQuote}" vs Later (${c.laterTime}): "${c.laterQuote}". Please confirm which direction to follow.`;
   };
 
   const statusBadge = (status: ScopeFinding["status"]) => {
@@ -206,45 +246,55 @@ export function ScopeFindingsPanel({
                     Open Conflicts Tab
                   </button>
                 </div>
-                {conflicts.map((c) => (
-                  <div key={c.id}>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Earlier Statement ({c.earlierTime})
-                        </p>
-                        <p className="mt-1 text-xs font-medium text-[#111111]">
-                          “{c.earlierQuote}”
-                        </p>
+                {conflicts.map((c) => {
+                  const key = `firewall-conflict-${c.id}`;
+                  const isCopied = copiedKey === key || copiedKey === `conflict-${c.id}`;
+                  return (
+                    <div key={c.id}>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                            Earlier Statement ({c.earlierTime})
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-[#111111]">
+                            “{c.earlierQuote}”
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                            Later Statement ({c.laterTime})
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-[#111111]">
+                            “{c.laterQuote}”
+                          </p>
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Later Statement ({c.laterTime})
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs italic text-[#3B342D]">
+                          “{buildClarificationText(c)}”
                         </p>
-                        <p className="mt-1 text-xs font-medium text-[#111111]">
-                          “{c.laterQuote}”
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyText(
+                              key,
+                              buildClarificationText(c),
+                              "Clarification copied"
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
+                        >
+                          {isCopied ? (
+                            <Check className="h-3 w-3 text-emerald-700" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {isCopied ? "Copied Clarification" : "Copy Clarification"}
+                        </button>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs italic text-[#3B342D]">
-                        “{c.clarification}”
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => copyText(c.id, c.clarification)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
-                      >
-                        {copiedKey === c.id ? (
-                          <Check className="h-3 w-3" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        Copy Clarification
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -257,47 +307,62 @@ export function ScopeFindingsPanel({
                 No requirement conflicts detected in this thread.
               </div>
             ) : (
-              conflicts.map((c) => (
-                <div
-                  key={c.id}
-                  className="space-y-3 rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold text-[#111111]">{c.title}</p>
-                    <span className="rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
-                      Review needed
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                        Earlier ({c.earlierTime})
-                      </p>
-                      <p className="mt-1 text-xs font-semibold text-[#111111]">
-                        “{c.earlierQuote}”
-                      </p>
+              conflicts.map((c) => {
+                const key = `conflict-${c.id}`;
+                const isCopied =
+                  copiedKey === key || copiedKey === `firewall-conflict-${c.id}`;
+                const clarificationText = buildClarificationText(c);
+                return (
+                  <div
+                    key={c.id}
+                    className="space-y-3 rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold text-[#111111]">{c.title}</p>
+                      <span className="rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
+                        Review needed
+                      </span>
                     </div>
-                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                        Later ({c.laterTime})
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                          Earlier ({c.earlierTime})
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#111111]">
+                          “{c.earlierQuote}”
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                          Later ({c.laterTime})
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#111111]">
+                          “{c.laterQuote}”
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs italic text-[#111111]">
+                        {clarificationText}
                       </p>
-                      <p className="mt-1 text-xs font-semibold text-[#111111]">
-                        “{c.laterQuote}”
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText(key, clarificationText, "Clarification copied")
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E28338] bg-[#F4A261] px-3 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#E28338]"
+                      >
+                        {isCopied ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        {isCopied ? "Copied Clarification" : "Copy Clarification"}
+                      </button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs italic text-[#111111]">{c.clarification}</p>
-                    <button
-                      type="button"
-                      onClick={() => copyText(c.id, c.clarification)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#F4A261] px-3 py-1 text-[11px] font-bold text-[#111111]"
-                    >
-                      <Copy className="h-3 w-3" /> Copy Clarification
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -454,15 +519,15 @@ export function ScopeFindingsPanel({
               ))}
               <button
                 type="button"
-                onClick={() => copyText("mcq", formattedOutreach)}
+                onClick={() => copyText("mcq", formattedOutreach, "MCQ copied")}
                 className="inline-flex items-center gap-1 rounded-md border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
               >
                 {copiedKey === "mcq" ? (
-                  <Check className="h-3 w-3" />
+                  <Check className="h-3 w-3 text-emerald-700" />
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}
-                Copy
+                {copiedKey === "mcq" ? "Copied" : "Copy"}
               </button>
             </div>
           </div>
