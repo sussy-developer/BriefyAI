@@ -1,65 +1,108 @@
-import { RotateCcw, ShieldCheck } from "lucide-react";
-import { Badge } from "../ui/Badge";
+import { Check, ChevronDown, Copy, History, Share2, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { DomainArchetype } from "../../types/brief";
 
 interface HeaderProps {
-  apiOnline: boolean;
-  projectId: string | null;
-  decisionDebtScore: number | null;
-  unanchoredRate: number;
-  onReset: () => void;
+  archetype: DomainArchetype;
+  setArchetype: (a: DomainArchetype) => void;
+  decisionHealth: number | null;
+  projectName: string;
+  onCopyBrief: () => void;
+  onToggleHistory: () => void;
+  onShare: () => void;
 }
 
+const PLAYBOOKS: DomainArchetype[] = [
+  "E-commerce Playbook",
+  "Website / Landing",
+  "Web / Mobile App",
+  "Redesign / Bug Fix",
+];
+
 export function Header({
-  apiOnline,
-  projectId,
-  decisionDebtScore,
-  unanchoredRate,
-  onReset,
+  archetype,
+  setArchetype,
+  decisionHealth,
+  projectName,
+  onCopyBrief,
+  onToggleHistory,
+  onShare,
 }: HeaderProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    onCopyBrief();
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E28338] bg-[#F4A261] text-[#111111]">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-lg font-extrabold tracking-tight text-[#111111]">
+    <header className="sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 pr-2 border-r border-[#E3D6C3]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4A261] text-[#111111]">
+              <ShieldCheck className="h-4.5 w-4.5" />
+            </div>
+            <span className="text-base font-extrabold tracking-tight text-[#111111]">
               BriefReady
             </span>
-            {projectId && (
-              <span className="rounded bg-[#F3ECE1] px-2 py-0.5 font-mono text-[11px] text-[#4A433B]">
-                {projectId}
-              </span>
-            )}
           </div>
+
+          <div className="relative">
+            <select
+              value={archetype}
+              onChange={(e) => setArchetype(e.target.value as DomainArchetype)}
+              className="appearance-none rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] py-1.5 pl-3 pr-7 text-xs font-semibold text-[#111111] outline-none hover:border-[#F4A261]"
+            >
+              {PLAYBOOKS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#4A433B]" />
+          </div>
+
+          {decisionHealth !== null && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1 text-xs font-semibold text-[#111111]">
+              <span className="h-2 w-2 rounded-full bg-[#F4A261]" />
+              Decision Health {decisionHealth}/100
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {decisionDebtScore !== null && (
-            <>
-              <Badge tone="orange">Debt {decisionDebtScore}/100</Badge>
-              <Badge tone={unanchoredRate === 0 ? "confirmed" : "missing"}>
-                Unanchored {unanchoredRate}%
-              </Badge>
-            </>
-          )}
+        <div className="hidden text-xs text-[#6B6257] md:block">
+          Projects <span className="mx-1">/</span>{" "}
+          <span className="font-semibold text-[#111111]">{projectName}</span>
+        </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-xs font-semibold text-[#111111]">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                apiOnline ? "bg-emerald-600" : "bg-[#E28338]"
-              }`}
-            />
-            {apiOnline ? "FastAPI Live" : "Standby"}
-          </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onShare}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Share
+          </button>
 
           <button
-            onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#E3D6C3] bg-[#F3ECE1] px-2.5 py-1 text-xs font-semibold text-[#111111] transition hover:border-[#F4A261] hover:bg-[#FFF1E2]"
+            type="button"
+            onClick={onToggleHistory}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset
+            <History className="h-3.5 w-3.5" />
+            View History
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#E28338]"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy Brief"}
           </button>
         </div>
       </div>

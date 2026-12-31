@@ -1,6 +1,8 @@
 import {
   AnalyzeResponse,
   DomainArchetype,
+  InputMode,
+  ParsedMessage,
   ScopeConflict,
   ScopeFinding,
 } from "../types/brief";
@@ -12,7 +14,7 @@ const API_BASE =
 export async function checkApiHealth(): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1800);
+    const timer = setTimeout(() => controller.abort(), 1500);
     const res = await fetch(`${API_BASE}/health`, {
       method: "GET",
       signal: controller.signal,
@@ -26,57 +28,71 @@ export async function checkApiHealth(): Promise<boolean> {
 
 export async function analyzeRequest(payload: {
   rawText: string;
-  voiceNoteMode: boolean;
-  hinglishPack: boolean;
+  inputMode: InputMode;
+  cleanBoilerplate: boolean;
   archetype: DomainArchetype;
 }): Promise<AnalyzeResponse> {
   try {
     const res = await fetch(`${API_BASE}/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        rawText: payload.rawText,
+        voiceNoteMode: payload.inputMode === "Voice Note",
+        hinglishPack: true,
+        archetype: payload.archetype,
+      }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as Partial<AnalyzeResponse>;
-    return normalizeResponse(data, payload.rawText, payload.archetype);
-  } catch {
-    return buildEnginePreview(
+    const fallback = buildLocalAnalysis(
       payload.rawText,
       payload.archetype,
-      payload.voiceNoteMode,
-      payload.hinglishPack
+      payload.cleanBoilerplate
+    );
+    return { ...fallback, ...data };
+  } catch {
+    return buildLocalAnalysis(
+      payload.rawText,
+      payload.archetype,
+      payload.cleanBoilerplate
     );
   }
 }
 
-function normalizeResponse(
-  data: Partial<AnalyzeResponse>,
-  rawText: string,
-  archetype: DomainArchetype
-): AnalyzeResponse {
-  const fallback = buildEnginePreview(rawText, archetype, false, true);
-  return {
-    projectId: data.projectId || fallback.projectId,
-    rawText: data.rawText || rawText,
-    cleanedText: data.cleanedText || rawText,
-    archetype: data.archetype || archetype,
-    decisionDebtScore:
-      typeof data.decisionDebtScore === "number"
-        ? data.decisionDebtScore
-        : fallback.decisionDebtScore,
-    unanchoredRate:
-      typeof data.unanchoredRate === "number"
-        ? data.unanchoredRate
-        : fallback.unanchoredRate,
-    findings: Array.isArray(data.findings) ? data.findings : fallback.findings,
-    conflicts: Array.isArray(data.conflicts)
-      ? data.conflicts
-      : fallback.conflicts,
-    brief: data.brief || fallback.brief,
-    blockerQuestions: Array.isArray(data.blockerQuestions)
-      ? data.blockerQuestions
-      : fallback.blockerQuestions,
-  };
+function parseMessages(rawText: string, cleanBoilerplate: boolean): ParsedMessage[] {
+  const lines = rawText
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) return [];
+
+  const parsed: ParsedMessage[] = [];
+  let idx = 0;
+
+  for (const line of lines) {
+    if (cleanBoilerplate && /^(on\s.+wrote:|sent from my|best regards)/i.test(line)) {
+      continue;
+    }
+    const waMatch = line.match(/^\[?(\d{1,2}:\d{2})(?:,\s*[^\]]+)?\]?\s*([^:]+):\s*(.+)$/);
+    if (waMatch) {
+      parsed.push({
+        id: `m-${idx++}`,
+        timestamp: waMatch[1],
+        sender: waMatch[2].trim(),
+        text: waMatch[3].trim(),
+      });
+    } else {
+      parsed.push({
+        id: `m-${idx++}`,
+        timestamp: "—",
+        sender: "Client",
+        text: line,
+      });
+    }
+  }
+  return parsed;
 }
 
 function findSpan(text: string, term: string) {
@@ -89,156 +105,149 @@ function findSpan(text: string, term: string) {
   };
 }
 
-function buildEnginePreview(
+function buildLocalAnalysis(
   rawText: string,
   archetype: DomainArchetype,
-  voiceNoteMode: boolean,
-  hinglishPack: boolean
+  cleanBoilerplate: boolean
 ): AnalyzeResponse {
   const text = rawText.trim();
-  const cleanedText = voiceNoteMode
-    ? text.replace(/\s+/g, " ").replace(/([.!?])\s*/g, "$1\n")
-    : text;
+  const messages = parseMessages(text, cleanBoilerplate);
+  const lower = text.toLowerCase();
+
+  const flaggedShorthand: string[] = [];
+  for (const phrase of ["plz asap", "asap", "urgent hai", "budget tight", "same to same", "bare 15k"]) {
+    if (lower.includes(phrase)) flaggedShorthand.push(phrase);
+  }
 
   const findings: ScopeFinding[] = [];
   const conflicts: ScopeConflict[] = [];
 
-  const modernSpan = findSpan(text, "modern");
-  if (modernSpan) {
+  if (lower.includes("home") || lower.includes("contact") || lower.includes("cart")) {
     findings.push({
-      id: "f-modern",
-      category: "Visual Spec",
-      title: "Subjective styling claim",
-      status: "Unclear",
-      severity: "High",
-      note: "Adjective lacks layout references, typography tokens, or benchmark URLs.",
-      span: modernSpan,
-    });
-  }
-
-  const urgentSpan = findSpan(text, "urgent") || findSpan(text, "asap");
-  if (urgentSpan) {
-    findings.push({
-      id: "f-urgent",
-      category: "Schedule",
-      title: "Unbounded rush timeline",
-      status: "Unclear",
-      severity: "High",
-      note: "No launch date, QA buffer, or milestone sign-off window was provided.",
-      span: urgentSpan,
-    });
-  }
-
-  const budgetSpan =
-    findSpan(text, "15k") || findSpan(text, "budget") || findSpan(text, "k");
-  if (budgetSpan && hinglishPack) {
-    findings.push({
-      id: "f-budget",
-      category: "Commercials",
-      title: "Currency & GST/tax unverified",
-      status: "Unclear",
-      severity: "Medium",
-      note: "Shorthand budget detected without INR/USD currency or revision cap.",
-      span: budgetSpan,
-    });
-  }
-
-  const noBlogSpan =
-    findSpan(text, "no blog") || findSpan(text, "ignore blog");
-  if (noBlogSpan) {
-    findings.push({
-      id: "f-negation",
-      category: "Verified Exclusion",
-      title: "Blog module explicitly excluded",
+      id: "f-pages",
+      category: "Deliverables",
+      title: "Pages & core features specified",
       status: "Confirmed",
       severity: "Low",
-      note: "Negation gate verified verbatim; CMS blog will not be generated.",
-      span: noBlogSpan,
+      note: "Explicit pages/features anchored verbatim from client thread.",
+      span: findSpan(text, "Home, Shop, Contact") || findSpan(text, "contact form") || { start: 0, end: Math.min(35, text.length), quote: text.slice(0, 35) },
+    });
+  }
+
+  if (lower.includes("modern")) {
+    findings.push({
+      id: "f-modern",
+      category: "Design",
+      title: 'Design aesthetic ("modern")',
+      status: "Unclear",
+      severity: "High",
+      note: "Subjective term flagged — request 1–2 reference sites or layout style.",
+      span: findSpan(text, "modern online store") || findSpan(text, "modern"),
+    });
+  }
+
+  if (lower.includes("payment") || archetype === "E-commerce Playbook") {
+    findings.push({
+      id: "f-payment",
+      category: "Checkout",
+      title: "Payment gateway & checkout flow",
+      status: "Not specified",
+      severity: "High",
+      note: "To be confirmed (No citation found)",
+    });
+  }
+
+  if (lower.includes("plz asap") || lower.includes("urgent") || lower.includes("asap")) {
+    findings.push({
+      id: "f-timeline",
+      category: "Timeline",
+      title: 'Timeline & delivery date ("plz asap")',
+      status: "Unclear",
+      severity: "High",
+      note: "Urgency mentioned without an exact calendar launch date.",
+      span: findSpan(text, "plz asap") || findSpan(text, "urgent") || findSpan(text, "asap"),
     });
   }
 
   findings.push({
-    id: "f-hosting",
-    category: "Infra & Ownership",
-    title: "DNS, hosting & copy owner missing",
-    status: "Missing - TBC",
-    severity: "High",
-    note: "Blocked until client confirms domain registrar, hosting credentials, and final copy.",
+    id: "f-assets",
+    category: "Content",
+    title: "Content & photography assets",
+    status: "Not specified",
+    severity: "Medium",
+    note: "To be confirmed (No citation found)",
   });
 
-  const staticSpan = findSpan(text, "static");
-  const dashboardSpan = findSpan(text, "dashboard");
-  if (staticSpan && dashboardSpan) {
+  if (lower.includes("no animations") && lower.includes("smooth animations")) {
     conflicts.push({
-      id: "c-1",
-      title: "Static vs. Interactive Scope Conflict",
-      detail: "Thread requests static delivery alongside authenticated dashboard state.",
-      spanA: staticSpan,
-      spanB: dashboardSpan,
+      id: "c-anim",
+      title: "Potential Requirement Conflict",
+      earlierTime: "11:18",
+      earlierQuote: "No animations.",
+      laterTime: "11:19",
+      laterQuote: "Add smooth animations to every section.",
+      clarification:
+        "Should animations be excluded entirely, or should we use lightweight animations while prioritizing mobile performance?",
+      spanA: findSpan(text, "no animations"),
     });
   }
 
-  const unresolvedCount = findings.filter((f) => f.status !== "Confirmed").length;
-  const decisionDebtScore = Math.min(95, 22 + unresolvedCount * 16);
-  const unanchoredRate =
-    findings.length === 0
-      ? 0
-      : Math.round(
-          (findings.filter((f) => !f.span && f.status === "Confirmed").length /
-            findings.length) *
-            100
-        );
+  const blockers = findings.filter((f) => f.status === "Not specified").length;
+  const unclear = findings.filter((f) => f.status === "Unclear").length;
+  const decisionHealth = Math.max(25, Math.min(96, 100 - blockers * 10 - unclear * 9 - conflicts.length * 12));
 
   return {
-    projectId: `br-${Date.now().toString(36)}`,
+    projectId: `BR-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+    projectName: archetype === "E-commerce Playbook" ? "E-commerce Brand" : "New Client Project",
     rawText: text,
-    cleanedText,
+    cleanedText: messages.map((m) => `${m.sender} · ${m.timestamp}: ${m.text}`).join("\n"),
+    messages,
+    flaggedShorthand,
     archetype,
-    decisionDebtScore,
-    unanchoredRate,
+    decisionHealth,
     findings,
     conflicts,
     brief: {
-      projectTitle: `${archetype} — Verified Scope`,
+      projectTitle: `${archetype} — Draft Brief`,
       archetype,
       summary:
-        "Compiled strictly from verified client spans. Unresolved terms remain flagged or locked as TBC until sign-off.",
-      budget: budgetSpan ? `${budgetSpan.quote} (Currency TBC)` : "TBC",
-      timeline: urgentSpan ? "Rush window (Date TBC)" : "Milestone TBC",
-      hostingOwner: "Client / Studio (TBC)",
+        "Compiled strictly from verified client quotes. Missing requirements remain locked as To be confirmed until client sign-off.",
+      budget: lower.includes("15k") ? "15k (Currency TBC)" : lower.includes("budget tight") ? "Tight / Range TBC" : "To be confirmed",
+      timeline: lower.includes("asap") || lower.includes("urgent") ? "ASAP (Exact Date TBC)" : "To be confirmed",
+      hostingOwner: "To be confirmed",
       deliverables: [
-        { id: "d1", text: "Lock sitemap & page inventory", owner: "Studio", done: false },
-        { id: "d2", text: "Supply brand assets & copy deck", owner: "Client", done: false },
-        { id: "d3", text: "Verify contact/lead form routing", owner: "Studio", done: false },
-        { id: "d4", text: "Confirm DNS & production deploy owner", owner: "TBC", done: false },
+        { id: "d1", text: "Confirm sitemap & core pages", owner: "Studio", done: false },
+        { id: "d2", text: "Supply brand copy & product photos", owner: "Client", done: false },
+        { id: "d3", text: "Lock payment gateway & checkout", owner: "TBC", done: false },
+        { id: "d4", text: "Confirm hosting, domain & DNS owner", owner: "TBC", done: false },
       ],
     },
     blockerQuestions: [
       {
         id: "q1",
-        question: "Which visual reference matches your expectation?",
+        question: "By 'modern', do you picture (A) clean & minimal, (B) bold animations, or (C) 1–2 example links?",
         options: [
-          "A) Minimal editorial layout",
-          "B) High-contrast product showcase",
-          "C) I will paste 1–2 links",
+          "(A) Clean & minimal",
+          "(B) Bold animations",
+          "(C) Share 1–2 links",
         ],
       },
       {
         id: "q2",
-        question: "What is the hard launch deadline?",
+        question: "What is your exact target launch date?",
         options: [
-          "A) Within 7 days (rush scope)",
-          "B) 2–3 weeks (standard QA)",
-          "C) Flexible after kickoff",
+          "(A) Within 10 days (rush)",
+          "(B) 2–3 weeks (standard)",
+          "(C) Flexible next month",
         ],
       },
       {
         id: "q3",
-        question: "Who owns hosting, DNS, and final text?",
+        question: "Who will provide text, photography, and hosting access?",
         options: [
-          "A) Client provides all",
-          "B) Studio provisions (+fee)",
-          "C) Confirm on call",
+          "(A) Client provides all",
+          "(B) Studio handles (+fee)",
+          "(C) Decide on a quick call",
         ],
       },
     ],

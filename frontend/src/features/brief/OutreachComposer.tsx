@@ -7,17 +7,13 @@ interface OutreachComposerProps {
   onPickOption: (questionId: string, option: string) => void;
 }
 
-const TONES: OutreachTone[] = [
-  "WhatsApp Casual",
-  "Client Email",
-  "Agency Formal",
-];
+const TONES: OutreachTone[] = ["WhatsApp", "Email", "Formal"];
 
 export function OutreachComposer({
   questions,
   onPickOption,
 }: OutreachComposerProps) {
-  const [tone, setTone] = useState<OutreachTone>("WhatsApp Casual");
+  const [tone, setTone] = useState<OutreachTone>("WhatsApp");
   const [copied, setCopied] = useState(false);
 
   if (questions.length === 0) return null;
@@ -25,14 +21,14 @@ export function OutreachComposer({
   const lines = questions
     .map(
       (q, i) =>
-        `${i + 1}. ${q.question}${q.selected ? ` [Default: ${q.selected}]` : ""}\n   ${q.options.join(" / ")}`
+        `${i + 1}. ${q.question}${q.selected ? ` [Selected: ${q.selected}]` : ""}\n   ${q.options.join(" / ")}`
     )
     .join("\n\n");
 
   const message =
-    tone === "WhatsApp Casual"
+    tone === "WhatsApp"
       ? `Quick check before locking scope:\n\n${lines}`
-      : tone === "Client Email"
+      : tone === "Email"
       ? `Hi,\n\nPlease confirm these blockers before we finalize:\n\n${lines}`
       : `Please confirm the following scope prerequisites prior to kickoff:\n\n${lines}`;
 

@@ -1,15 +1,14 @@
-export type FindingStatus = "Confirmed" | "Unclear" | "Missing - TBC";
+export type FindingStatus = "Confirmed" | "Unclear" | "Not specified";
 
 export type DomainArchetype =
+  | "E-commerce Playbook"
   | "Website / Landing"
-  | "E-commerce Store"
   | "Web / Mobile App"
   | "Redesign / Bug Fix";
 
-export type OutreachTone =
-  | "WhatsApp Casual"
-  | "Client Email"
-  | "Agency Formal";
+export type InputMode = "WhatsApp Thread" | "Voice Note" | "Raw Text";
+
+export type OutreachTone = "WhatsApp" | "Email" | "Formal";
 
 export interface SourceSpan {
   start: number;
@@ -19,12 +18,22 @@ export interface SourceSpan {
   timestamp?: string;
 }
 
+export interface ParsedMessage {
+  id: string;
+  sender: string;
+  timestamp: string;
+  text: string;
+}
+
 export interface ScopeConflict {
   id: string;
   title: string;
-  detail: string;
+  earlierTime: string;
+  earlierQuote: string;
+  laterTime: string;
+  laterQuote: string;
+  clarification: string;
   spanA?: SourceSpan;
-  spanB?: SourceSpan;
 }
 
 export interface ScopeFinding {
@@ -35,7 +44,6 @@ export interface ScopeFinding {
   severity: "High" | "Medium" | "Low";
   note: string;
   span?: SourceSpan;
-  conflictWith?: string;
 }
 
 export interface BlockerQuestion {
@@ -64,11 +72,13 @@ export interface BriefDraft {
 
 export interface AnalyzeResponse {
   projectId: string;
+  projectName: string;
   rawText: string;
   cleanedText: string;
+  messages: ParsedMessage[];
+  flaggedShorthand: string[];
   archetype: DomainArchetype;
-  decisionDebtScore: number;
-  unanchoredRate: number;
+  decisionHealth: number;
   findings: ScopeFinding[];
   conflicts: ScopeConflict[];
   brief: BriefDraft;

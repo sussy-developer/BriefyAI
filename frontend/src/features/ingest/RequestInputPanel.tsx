@@ -1,150 +1,148 @@
-import { ArrowUpRight, SlidersHorizontal, Trash2 } from "lucide-react";
-import { DomainArchetype } from "../../types/brief";
+import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { InputMode, ParsedMessage, SourceSpan } from "../../types/brief";
 
 interface RequestInputPanelProps {
   rawText: string;
   setRawText: (v: string) => void;
-  voiceNoteMode: boolean;
-  setVoiceNoteMode: (v: boolean) => void;
-  hinglishPack: boolean;
-  setHinglishPack: (v: boolean) => void;
-  archetype: DomainArchetype;
-  setArchetype: (v: DomainArchetype) => void;
+  inputMode: InputMode;
+  setInputMode: (m: InputMode) => void;
+  cleanBoilerplate: boolean;
+  setCleanBoilerplate: (v: boolean) => void;
+  messages: ParsedMessage[];
+  activeSpan?: SourceSpan;
+  flaggedShorthand: string[];
   onAnalyze: () => void;
   loading: boolean;
 }
 
-const ARCHETYPES: DomainArchetype[] = [
-  "Website / Landing",
-  "E-commerce Store",
-  "Web / Mobile App",
-  "Redesign / Bug Fix",
-];
-
-const PRESETS: { label: string; text: string; type: DomainArchetype }[] = [
-  {
-    label: "Preset 1",
-    type: "Website / Landing",
-    text: "[12:04, 29/12] Rahul: site urgent hai budget bare 15k. Need a modern website quickly with contact form, no blog needed.",
-  },
-  {
-    label: "Preset 2",
-    type: "Web / Mobile App",
-    text: "[09:18] Client: keep it static and cheap, also add client dashboard with live billing. ASAP.",
-  },
-  {
-    label: "Preset 3",
-    type: "E-commerce Store",
-    text: "Need UPI checkout, GST invoice, catalog sync. No mobile app in v1. Budget around 45k.",
-  },
-];
+const MODES: InputMode[] = ["WhatsApp Thread", "Voice Note", "Raw Text"];
 
 export function RequestInputPanel({
   rawText,
   setRawText,
-  voiceNoteMode,
-  setVoiceNoteMode,
-  hinglishPack,
-  setHinglishPack,
-  archetype,
-  setArchetype,
+  inputMode,
+  setInputMode,
+  cleanBoilerplate,
+  setCleanBoilerplate,
+  messages,
+  activeSpan,
+  flaggedShorthand,
   onAnalyze,
   loading,
 }: RequestInputPanelProps) {
+  const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
+
+  const highlightText = (text: string) => {
+    if (!activeSpan?.quote) return text;
+    const idx = text.toLowerCase().indexOf(activeSpan.quote.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="rounded bg-[#F4A261]/45 px-1 py-0.5 font-semibold text-[#111111]">
+          {text.slice(idx, idx + activeSpan.quote.length)}
+        </mark>
+        {text.slice(idx + activeSpan.quote.length)}
+      </>
+    );
+  };
+
   return (
-    <section className="rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-[0_1px_0_#E3D6C3]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <SlidersHorizontal className="h-4 w-4 text-[#E28338]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[#111111]">
-            Ingest Thread
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => {
-                setRawText(p.text);
-                setArchetype(p.type);
-              }}
-              className="rounded-md border border-[#E3D6C3] bg-[#FAF8F5] px-2 py-0.5 text-[11px] font-medium text-[#111111] hover:border-[#F4A261] hover:bg-[#FFF1E2]"
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <textarea
-        value={rawText}
-        onChange={(e) => setRawText(e.target.value)}
-        aria-label="Raw client request"
-        className="h-36 w-full resize-none rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3 font-mono text-xs leading-relaxed text-[#111111] outline-none focus:border-[#E28338] focus:bg-[#FFFDF9]"
-      />
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={archetype}
-            onChange={(e) => setArchetype(e.target.value as DomainArchetype)}
-            className="rounded-lg border border-[#E3D6C3] bg-[#F3ECE1] px-2.5 py-1.5 text-xs font-semibold text-[#111111] outline-none focus:border-[#E28338]"
-          >
-            {ARCHETYPES.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setVoiceNoteMode(!voiceNoteMode)}
-            className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-              voiceNoteMode
-                ? "border-[#E28338] bg-[#FFF1E2] text-[#111111]"
-                : "border-[#E3D6C3] bg-[#FAF8F5] text-[#4A433B]"
-            }`}
-          >
-            Voice Mode
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHinglishPack(!hinglishPack)}
-            className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-              hinglishPack
-                ? "border-[#E28338] bg-[#FFF1E2] text-[#111111]"
-                : "border-[#E3D6C3] bg-[#FAF8F5] text-[#4A433B]"
-            }`}
-          >
-            Hinglish
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setRawText("")}
-            className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] p-2 text-[#4A433B] hover:border-[#E28338] hover:text-[#111111]"
-            title="Clear input"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+    <section className="flex h-full flex-col justify-between rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-sm">
+      <div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="text-base font-bold text-[#111111]">
+              Original Request
+            </h2>
+            <span className="text-xs text-[#6B6257]">
+              {messages.length || 0} messages · {wordCount} words
+            </span>
+          </div>
 
           <button
             type="button"
             onClick={onAnalyze}
             disabled={loading || !rawText.trim()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-4 py-2 text-xs font-bold text-[#111111] transition hover:bg-[#E28338] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E28338] bg-[#F4A261] px-3 py-1 text-xs font-bold text-[#111111] transition hover:bg-[#E28338] disabled:opacity-50"
           >
-            {loading ? "Auditing..." : "Verify Scope"}
+            {loading ? "Verifying..." : "Analyze"}
             <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3D6C3] pb-3">
+          <div className="flex items-center gap-1 rounded-lg bg-[#F3ECE1] p-0.5">
+            {MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setInputMode(m)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  inputMode === m
+                    ? "bg-[#FFFDF9] text-[#111111] shadow-sm"
+                    : "text-[#5A5248] hover:text-[#111111]"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCleanBoilerplate(!cleanBoilerplate)}
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#111111]"
+          >
+            <span>Clean Boilerplate</span>
+            <span
+              className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${
+                cleanBoilerplate ? "bg-[#F4A261]" : "bg-[#D5C3AA]"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#111111] transition ${
+                  cleanBoilerplate ? "translate-x-4.5" : "translate-x-1"
+                }`}
+              />
+            </span>
+          </button>
+        </div>
+
+        <textarea
+          value={rawText}
+          onChange={(e) => setRawText(e.target.value)}
+          placeholder="Paste client WhatsApp thread, email, or voice-note transcript here..."
+          className="mb-4 h-36 w-full resize-none rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#111111] placeholder-[#8C8073] outline-none focus:border-[#E28338]"
+        />
+
+        {messages.length > 0 && (
+          <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+            {messages.map((m) => (
+              <div
+                key={m.id}
+                className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] px-3.5 py-2.5"
+              >
+                <div className="mb-0.5 text-[11px] font-medium text-[#6B6257]">
+                  {m.sender} · {m.timestamp}
+                </div>
+                <p className="text-sm leading-relaxed text-[#111111]">
+                  {highlightText(m.text)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {flaggedShorthand.length > 0 && (
+        <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E28338]/45 bg-[#FFF1E2] px-3 py-2 text-xs font-semibold text-[#111111]">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#E28338]" />
+          <span>
+            Shorthand Flagged: {flaggedShorthand.join(" · ")}
+          </span>
+        </div>
+      )}
     </section>
   );
 }
