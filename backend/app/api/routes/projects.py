@@ -26,6 +26,14 @@ def analyze_project_request(
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(exc)) from exc
 
 
+@router.get("", response_model=list[dict[str, str | int | None]])
+def list_projects(
+    repo: Annotated[ProjectRepository, Depends(get_repository)],
+) -> list[dict[str, str | int | None]]:
+    """List saved projects without loading their complete analyses."""
+    return repo.list_projects()
+
+
 @router.get("/{project_id}", response_model=AnalyzeResponse)
 def get_project_brief(
     project_id: str,
