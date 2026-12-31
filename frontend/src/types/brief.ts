@@ -70,6 +70,24 @@ export interface BriefDraft {
   deliverables: DeliverableItem[];
 }
 
+export interface ProjectWorkspaceData {
+  id: string;
+  name: string;
+  archetype: DomainArchetype;
+  updatedAt: string;
+  rawText: string;
+  inputMode: InputMode;
+  cleanBoilerplate: boolean;
+  voiceAudioName?: string;
+  messages: ParsedMessage[];
+  flaggedShorthand: string[];
+  decisionHealth: number | null;
+  findings: ScopeFinding[];
+  conflicts: ScopeConflict[];
+  brief: BriefDraft | null;
+  blockerQuestions: BlockerQuestion[];
+}
+
 export interface AnalyzeResponse {
   projectId: string;
   projectName: string;

@@ -1,4 +1,5 @@
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Mic, Square, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { InputMode, ParsedMessage, SourceSpan } from "../../types/brief";
 
 interface RequestInputPanelProps {
@@ -8,6 +9,8 @@ interface RequestInputPanelProps {
   setInputMode: (m: InputMode) => void;
   cleanBoilerplate: boolean;
   setCleanBoilerplate: (v: boolean) => void;
+  voiceAudioName?: string;
+  setVoiceAudioName: (name?: string) => void;
   messages: ParsedMessage[];
   activeSpan?: SourceSpan;
   flaggedShorthand: string[];
@@ -24,13 +27,87 @@ export function RequestInputPanel({
   setInputMode,
   cleanBoilerplate,
   setCleanBoilerplate,
+  voiceAudioName,
+  setVoiceAudioName,
   messages,
   activeSpan,
   flaggedShorthand,
   onAnalyze,
   loading,
 }: RequestInputPanelProps) {
+  const [recording, setRecording] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
+
+  const toggleRecording = () => {
+    const SpeechRec =
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onend: () => void;
+            start: () => void;
+            stop: () => void;
+          };
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onend: () => void;
+            start: () => void;
+            stop: () => void;
+          };
+        }
+      ).SpeechRecognition ||
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onend: () => void;
+            start: () => void;
+            stop: () => void;
+          };
+        }
+      ).webkitSpeechRecognition;
+
+    if (recording) {
+      recognitionRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+
+    if (!SpeechRec) {
+      setVoiceAudioName("Browser speech API unavailable — paste transcript below");
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((r) => r[0]?.transcript || "")
+        .join(" ");
+      setRawText(transcript);
+    };
+    rec.onend = () => setRecording(false);
+    recognitionRef.current = rec;
+    setRecording(true);
+    setVoiceAudioName("Live Mic Recording");
+    rec.start();
+  };
 
   const highlightText = (text: string) => {
     if (!activeSpan?.quote) return text;
@@ -56,7 +133,7 @@ export function RequestInputPanel({
               Original Request
             </h2>
             <span className="text-xs text-[#6B6257]">
-              {messages.length || 0} messages · {wordCount} words
+              {messages.length} messages · {wordCount} words
             </span>
           </div>
 
@@ -102,18 +179,74 @@ export function RequestInputPanel({
             >
               <span
                 className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#111111] transition ${
-                  cleanBoilerplate ? "translate-x-4.5" : "translate-x-1"
+                  cleanBoilerplate ? "translate-x-4" : "translate-x-1"
                 }`}
               />
             </span>
           </button>
         </div>
 
+        {inputMode === "Voice Note" && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleRecording}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                  recording
+                    ? "bg-[#111111] text-[#FAF8F5]"
+                    : "bg-[#F4A261] text-[#111111]"
+                }`}
+              >
+                {recording ? (
+                  <>
+                    <Square className="h-3.5 w-3.5" /> Stop Mic
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3.5 w-3.5" /> Record Voice Note
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+              >
+                <Upload className="h-3.5 w-3.5" /> Upload Audio
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) setVoiceAudioName(file.name);
+                }}
+              />
+            </div>
+
+            {voiceAudioName && (
+              <span className="truncate text-[11px] font-medium text-[#6B6257]">
+                {voiceAudioName}
+              </span>
+            )}
+          </div>
+        )}
+
         <textarea
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
-          placeholder="Paste client WhatsApp thread, email, or voice-note transcript here..."
-          className="mb-4 h-36 w-full resize-none rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#111111] placeholder-[#8C8073] outline-none focus:border-[#E28338]"
+          placeholder={
+            inputMode === "Voice Note"
+              ? "Record with mic above or paste unpunctuated voice-note transcript..."
+              : inputMode === "WhatsApp Thread"
+              ? "Paste WhatsApp export with timestamps (e.g. Rohan · 11:18: ...)"
+              : "Paste raw client email or scope message..."
+          }
+          className="mb-4 h-32 w-full resize-none rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#111111] placeholder-[#8C8073] outline-none focus:border-[#E28338]"
         />
 
         {messages.length > 0 && (
@@ -138,9 +271,7 @@ export function RequestInputPanel({
       {flaggedShorthand.length > 0 && (
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E28338]/45 bg-[#FFF1E2] px-3 py-2 text-xs font-semibold text-[#111111]">
           <AlertTriangle className="h-4 w-4 shrink-0 text-[#E28338]" />
-          <span>
-            Shorthand Flagged: {flaggedShorthand.join(" · ")}
-          </span>
+          <span>Shorthand Flagged: {flaggedShorthand.join(" · ")}</span>
         </div>
       )}
     </section>

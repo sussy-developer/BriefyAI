@@ -1,4 +1,4 @@
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Download, Printer } from "lucide-react";
 import { useState } from "react";
 import {
   BlockerQuestion,
@@ -9,7 +9,11 @@ import {
   SourceSpan,
 } from "../../types/brief";
 
+export type WorkspaceTab = "firewall" | "conflicts" | "brief" | "questions";
+
 interface ScopeFindingsPanelProps {
+  activeTab: WorkspaceTab;
+  setActiveTab: (t: WorkspaceTab) => void;
   decisionHealth: number | null;
   findings: ScopeFinding[];
   conflicts: ScopeConflict[];
@@ -17,11 +21,12 @@ interface ScopeFindingsPanelProps {
   questions: BlockerQuestion[];
   onSelectSpan: (span?: SourceSpan) => void;
   setBrief: (b: BriefDraft) => void;
+  onPickQuestionOption: (questionId: string, option: string) => void;
 }
 
-type RightTab = "firewall" | "conflicts" | "brief" | "questions";
-
 export function ScopeFindingsPanel({
+  activeTab,
+  setActiveTab,
   decisionHealth,
   findings,
   conflicts,
@@ -29,8 +34,8 @@ export function ScopeFindingsPanel({
   questions,
   onSelectSpan,
   setBrief,
+  onPickQuestionOption,
 }: ScopeFindingsPanelProps) {
-  const [tab, setTab] = useState<RightTab>("firewall");
   const [tone, setTone] = useState<OutreachTone>("WhatsApp");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -53,16 +58,42 @@ export function ScopeFindingsPanel({
     return "bg-[#F3ECE1] text-[#3B342D] border-[#D5C3AA]";
   };
 
-  const mcqPreview = questions
-    .map((q, i) => `${i + 1}. ${q.question}`)
+  const mcqLines = questions
+    .map(
+      (q, i) =>
+        `${i + 1}. ${q.question}${q.selected ? ` [Selected: ${q.selected}]` : ""}`
+    )
     .join("\n");
 
   const formattedOutreach =
     tone === "WhatsApp"
-      ? `Hey! Quick check before locking scope:\n\n${mcqPreview}`
+      ? `Hey! Quick check before locking scope:\n\n${mcqLines}`
       : tone === "Email"
-      ? `Hi,\n\nPlease confirm these quick details before we finalize the quote:\n\n${mcqPreview}`
-      : `Please confirm the following prerequisites prior to kickoff:\n\n${mcqPreview}`;
+      ? `Hi,\n\nPlease confirm these quick details before we finalize the quote:\n\n${mcqLines}`
+      : `Please confirm the following prerequisites prior to kickoff:\n\n${mcqLines}`;
+
+  const downloadBriefMd = () => {
+    if (!brief) return;
+    const md = [
+      `# ${brief.projectTitle}`,
+      `- Budget: ${brief.budget}`,
+      `- Timeline: ${brief.timeline}`,
+      `- Hosting Owner: ${brief.hostingOwner}`,
+      ``,
+      brief.summary,
+      ``,
+      ...brief.deliverables.map(
+        (d) => `- [${d.done ? "x" : " "}] ${d.text} (${d.owner})`
+      ),
+    ].join("\n");
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "briefready-draft.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <section className="flex h-full flex-col justify-between rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-sm">
@@ -79,9 +110,9 @@ export function ScopeFindingsPanel({
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => setActiveTab(id)}
               className={`border-b-2 pb-2.5 text-xs font-bold transition ${
-                tab === id
+                activeTab === id
                   ? "border-[#F4A261] text-[#111111]"
                   : "border-transparent text-[#6B6257] hover:text-[#111111]"
               }`}
@@ -91,7 +122,7 @@ export function ScopeFindingsPanel({
           ))}
         </div>
 
-        {tab === "firewall" && (
+        {activeTab === "firewall" && (
           <div className="space-y-4">
             <div className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,13 +189,22 @@ export function ScopeFindingsPanel({
 
             {conflicts.length > 0 && (
               <div className="rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#111111]">
-                    Potential Requirement Conflict
-                  </span>
-                  <span className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
-                    Review needed
-                  </span>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#111111]">
+                      Potential Requirement Conflict
+                    </span>
+                    <span className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
+                      Review needed
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("conflicts")}
+                    className="text-[11px] font-bold text-[#111111] underline"
+                  >
+                    Open Conflicts Tab
+                  </button>
                 </div>
                 {conflicts.map((c) => (
                   <div key={c.id}>
@@ -210,91 +250,184 @@ export function ScopeFindingsPanel({
           </div>
         )}
 
-        {tab === "conflicts" && (
+        {activeTab === "conflicts" && (
           <div className="space-y-3">
             {conflicts.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
-                No requirement conflicts detected.
+                No requirement conflicts detected in this thread.
               </div>
             ) : (
               conflicts.map((c) => (
                 <div
                   key={c.id}
-                  className="rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4"
+                  className="space-y-3 rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4"
                 >
-                  <p className="text-sm font-bold text-[#111111]">{c.title}</p>
-                  <p className="mt-1 text-xs text-[#3B342D]">{c.clarification}</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-bold text-[#111111]">{c.title}</p>
+                    <span className="rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
+                      Review needed
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                        Earlier ({c.earlierTime})
+                      </p>
+                      <p className="mt-1 text-xs font-semibold text-[#111111]">
+                        “{c.earlierQuote}”
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                        Later ({c.laterTime})
+                      </p>
+                      <p className="mt-1 text-xs font-semibold text-[#111111]">
+                        “{c.laterQuote}”
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs italic text-[#111111]">{c.clarification}</p>
+                    <button
+                      type="button"
+                      onClick={() => copyText(c.id, c.clarification)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#F4A261] px-3 py-1 text-[11px] font-bold text-[#111111]"
+                    >
+                      <Copy className="h-3 w-3" /> Copy Clarification
+                    </button>
+                  </div>
                 </div>
               ))
             )}
           </div>
         )}
 
-        {tab === "brief" && brief && (
+        {activeTab === "brief" && (
           <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <input
-                value={brief.budget}
-                onChange={(e) => setBrief({ ...brief, budget: e.target.value })}
-                className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
-              />
-              <input
-                value={brief.timeline}
-                onChange={(e) => setBrief({ ...brief, timeline: e.target.value })}
-                className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
-              />
-              <input
-                value={brief.hostingOwner}
-                onChange={(e) =>
-                  setBrief({ ...brief, hostingOwner: e.target.value })
-                }
-                className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
-              />
-            </div>
-            <textarea
-              value={brief.summary}
-              onChange={(e) => setBrief({ ...brief, summary: e.target.value })}
-              className="h-24 w-full rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs text-[#111111]"
-            />
-            <div className="space-y-1.5">
-              {brief.deliverables.map((d) => (
-                <label
-                  key={d.id}
-                  className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111111]"
-                >
-                  <span className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={d.done}
-                      onChange={() =>
-                        setBrief({
-                          ...brief,
-                          deliverables: brief.deliverables.map((x) =>
-                            x.id === d.id ? { ...x, done: !x.done } : x
-                          ),
-                        })
-                      }
-                      className="accent-[#F4A261]"
-                    />
-                    <span className={d.done ? "line-through opacity-60" : ""}>
-                      {d.text}
-                    </span>
-                  </span>
-                  <span className="rounded bg-[#F3ECE1] px-2 py-0.5 text-[10px] font-semibold">
-                    {d.owner}
-                  </span>
-                </label>
-              ))}
-            </div>
+            {!brief ? (
+              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+                Run Analyze first to generate the editable Draft Brief.
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[#111111]">
+                    {brief.projectTitle}
+                  </h3>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={downloadBriefMd}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Export MD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#F4A261] px-2.5 py-1 text-xs font-bold text-[#111111]"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Print PDF
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    value={brief.budget}
+                    onChange={(e) => setBrief({ ...brief, budget: e.target.value })}
+                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                  />
+                  <input
+                    value={brief.timeline}
+                    onChange={(e) => setBrief({ ...brief, timeline: e.target.value })}
+                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                  />
+                  <input
+                    value={brief.hostingOwner}
+                    onChange={(e) =>
+                      setBrief({ ...brief, hostingOwner: e.target.value })
+                    }
+                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                  />
+                </div>
+                <textarea
+                  value={brief.summary}
+                  onChange={(e) => setBrief({ ...brief, summary: e.target.value })}
+                  className="h-24 w-full rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs text-[#111111]"
+                />
+                <div className="space-y-1.5">
+                  {brief.deliverables.map((d) => (
+                    <label
+                      key={d.id}
+                      className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111111]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={d.done}
+                          onChange={() =>
+                            setBrief({
+                              ...brief,
+                              deliverables: brief.deliverables.map((x) =>
+                                x.id === d.id ? { ...x, done: !x.done } : x
+                              ),
+                            })
+                          }
+                          className="accent-[#F4A261]"
+                        />
+                        <span className={d.done ? "line-through opacity-60" : ""}>
+                          {d.text}
+                        </span>
+                      </span>
+                      <span className="rounded bg-[#F3ECE1] px-2 py-0.5 text-[10px] font-semibold">
+                        {d.owner}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 
-        {tab === "questions" && (
-          <pre className="whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-4 font-sans text-xs leading-relaxed text-[#111111]">
-            {questions.length > 0
-              ? formattedOutreach
-              : "Run Analyze to generate 3–5 blocker MCQ questions."}
-          </pre>
+        {activeTab === "questions" && (
+          <div className="space-y-3">
+            {questions.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+                Run Analyze first to generate Client MCQ Questions.
+              </div>
+            ) : (
+              <>
+                {questions.map((q) => (
+                  <div
+                    key={q.id}
+                    className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3"
+                  >
+                    <p className="text-xs font-bold text-[#111111]">{q.question}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {q.options.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => onPickQuestionOption(q.id, opt)}
+                          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                            q.selected === opt
+                              ? "border-[#E28338] bg-[#F4A261] text-[#111111]"
+                              : "border-[#E3D6C3] bg-[#FFFDF9] text-[#111111]"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <pre className="whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#F3ECE1]/70 p-3 font-sans text-xs text-[#111111]">
+                  {formattedOutreach}
+                </pre>
+              </>
+            )}
+          </div>
         )}
       </div>
 

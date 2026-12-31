@@ -1,12 +1,23 @@
-import { Check, ChevronDown, Copy, History, Share2, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Copy,
+  History,
+  Share2,
+  ShieldCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { DomainArchetype } from "../../types/brief";
 
 interface HeaderProps {
+  view: "hub" | "workspace";
+  onBackToHub: () => void;
   archetype: DomainArchetype;
   setArchetype: (a: DomainArchetype) => void;
   decisionHealth: number | null;
   projectName: string;
+  onRenameProject: (name: string) => void;
   onCopyBrief: () => void;
   onToggleHistory: () => void;
   onShare: () => void;
@@ -20,10 +31,13 @@ const PLAYBOOKS: DomainArchetype[] = [
 ];
 
 export function Header({
+  view,
+  onBackToHub,
   archetype,
   setArchetype,
   decisionHealth,
   projectName,
+  onRenameProject,
   onCopyBrief,
   onToggleHistory,
   onShare,
@@ -40,7 +54,18 @@ export function Header({
     <header className="sticky top-0 z-30 border-b border-[#E3D6C3] bg-[#FAF8F5]">
       <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 pr-2 border-r border-[#E3D6C3]">
+          {view === "workspace" && (
+            <button
+              type="button"
+              onClick={onBackToHub}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Projects
+            </button>
+          )}
+
+          <div className="flex items-center gap-2 border-r border-[#E3D6C3] pr-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4A261] text-[#111111]">
               <ShieldCheck className="h-4.5 w-4.5" />
             </div>
@@ -49,61 +74,82 @@ export function Header({
             </span>
           </div>
 
-          <div className="relative">
-            <select
-              value={archetype}
-              onChange={(e) => setArchetype(e.target.value as DomainArchetype)}
-              className="appearance-none rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] py-1.5 pl-3 pr-7 text-xs font-semibold text-[#111111] outline-none hover:border-[#F4A261]"
-            >
-              {PLAYBOOKS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#4A433B]" />
-          </div>
+          {view === "workspace" && (
+            <>
+              <div className="relative">
+                <select
+                  value={archetype}
+                  onChange={(e) =>
+                    setArchetype(e.target.value as DomainArchetype)
+                  }
+                  className="appearance-none rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] py-1.5 pl-3 pr-7 text-xs font-semibold text-[#111111] outline-none hover:border-[#F4A261]"
+                >
+                  {PLAYBOOKS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#4A433B]" />
+              </div>
 
-          {decisionHealth !== null && (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1 text-xs font-semibold text-[#111111]">
-              <span className="h-2 w-2 rounded-full bg-[#F4A261]" />
-              Decision Health {decisionHealth}/100
-            </div>
+              {decisionHealth !== null && (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1 text-xs font-semibold text-[#111111]">
+                  <span className="h-2 w-2 rounded-full bg-[#F4A261]" />
+                  Decision Health {decisionHealth}/100
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        <div className="hidden text-xs text-[#6B6257] md:block">
-          Projects <span className="mx-1">/</span>{" "}
-          <span className="font-semibold text-[#111111]">{projectName}</span>
-        </div>
+        {view === "workspace" && (
+          <div className="hidden items-center gap-1.5 text-xs text-[#6B6257] md:flex">
+            <span>Projects /</span>
+            <input
+              value={projectName}
+              onChange={(e) => onRenameProject(e.target.value)}
+              aria-label="Project name"
+              className="w-44 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 font-semibold text-[#111111] outline-none hover:border-[#E3D6C3] focus:border-[#F4A261] focus:bg-[#FFFDF9]"
+            />
+          </div>
+        )}
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onShare}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            Share
-          </button>
+          {view === "workspace" && (
+            <>
+              <button
+                type="button"
+                onClick={onShare}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Share
+              </button>
 
-          <button
-            type="button"
-            onClick={onToggleHistory}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
-          >
-            <History className="h-3.5 w-3.5" />
-            View History
-          </button>
+              <button
+                type="button"
+                onClick={onToggleHistory}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+              >
+                <History className="h-3.5 w-3.5" />
+                View History
+              </button>
 
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#E28338]"
-          >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : "Copy Brief"}
-          </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] transition hover:bg-[#E28338]"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copied ? "Copied" : "Copy Brief"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </header>
