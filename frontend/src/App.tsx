@@ -81,9 +81,8 @@ export default function App() {
     <div className="min-h-screen bg-[#FAF8F5] text-[#111111]">
       <Header apiOnline={apiOnline} decisionDebtScore={decisionDebtScore} />
 
-      <main className="mx-auto grid max-w-[1440px] grid-cols-1 gap-4 p-4 md:p-6 lg:grid-cols-12">
-        {/* Left Split Pane: Ingest + Pinned Evidence */}
-        <div className="space-y-4 lg:col-span-5">
+      <main className="mx-auto grid max-w-[1440px] grid-cols-1 gap-5 px-4 py-5 md:px-6 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-5">
           <RequestInputPanel
             rawText={rawText}
             setRawText={setRawText}
@@ -102,8 +101,7 @@ export default function App() {
           />
         </div>
 
-        {/* Right Split Pane: Findings + Brief Editor + Outreach */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className="space-y-5 lg:col-span-7">
           <ScopeFindingsPanel
             findings={findings}
             selectedId={selectedFindingId}

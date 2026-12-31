@@ -1,6 +1,8 @@
 import { AnalyzeResponse, DomainArchetype } from "../types/brief";
 
-const API_BASE = "http://localhost:8000";
+const API_BASE =
+  (import.meta as unknown as { env?: { VITE_API_URL?: string } }).env
+    ?.VITE_API_URL || "http://localhost:8000";
 
 export async function checkApiHealth(): Promise<boolean> {
   try {
@@ -23,10 +25,11 @@ export async function analyzeRequest(payload: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error("API error");
-    return await res.json();
+    if (!res.ok) {
+      throw new Error(`Backend responded with ${res.status}`);
+    }
+    return (await res.json()) as AnalyzeResponse;
   } catch {
-    // Fallback deterministic mock response when backend API is offline
     return buildLocalFallbackAnalysis(payload.rawText, payload.archetype);
   }
 }
@@ -45,9 +48,12 @@ function buildLocalFallbackAnalysis(
   rawText: string,
   archetype: DomainArchetype
 ): AnalyzeResponse {
-  const text = rawText.trim() || "[12:04, 29/12] Rahul: site urgent hai budget bare 15k. Need a modern website quickly with contact form, no blog needed.";
+  const text =
+    rawText.trim() ||
+    "[12:04, 29/12] Rahul: site urgent hai budget bare 15k. Need a modern website quickly with contact form, no blog needed.";
+
   return {
-    projectId: "local-demo-1",
+    projectId: "local-preview",
     rawText: text,
     cleanedText: text,
     archetype,
@@ -60,7 +66,11 @@ function buildLocalFallbackAnalysis(
         status: "Unclear",
         severity: "High",
         note: "Subjective adjective flagged. Ask client for 1–2 reference links or style direction.",
-        span: findSpan(text, "modern") || { start: 0, end: Math.min(20, text.length), quote: text.slice(0, 20) },
+        span: findSpan(text, "modern") || {
+          start: 0,
+          end: Math.min(20, text.length),
+          quote: text.slice(0, 20),
+        },
       },
       {
         id: "f2",
@@ -77,7 +87,7 @@ function buildLocalFallbackAnalysis(
         title: "Currency & tax status unconfirmed ('15k')",
         status: "Unclear",
         severity: "Medium",
-        note: "Confirm whether amount is INR or USD and whether GST/fees are excluded.",
+        note: "Confirm whether INR or USD and whether GST/fees are excluded.",
         span: findSpan(text, "15k"),
       },
       {
@@ -95,14 +105,14 @@ function buildLocalFallbackAnalysis(
         title: "Hosting, domain & copy ownership missing",
         status: "Missing - TBC",
         severity: "High",
-        note: "Locked as TBC. Client did not state who provides text, images, or server access.",
+        note: "Locked as TBC until client confirms asset & deployment ownership.",
       },
     ],
     brief: {
       projectTitle: `${archetype} Project Brief`,
       archetype,
       summary:
-        "Scope extracted from raw client communication under Quote-or-Block verification. Unanchored assumptions are locked as TBC until client confirms.",
+        "Scope extracted under Quote-or-Block verification. Unanchored assumptions remain locked as TBC until verified.",
       budget: "15k (Currency TBC)",
       timeline: "Urgent (Exact Launch Date TBC)",
       deliverables: [
