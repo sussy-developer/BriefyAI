@@ -1107,6 +1107,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           view={view}
+          healthStatus={healthStatus}
           onBackToLanding={() => navigateRoute({ view: "landing" })}
           onBackToHub={() => {
             navigateRoute({ view: "hub" });

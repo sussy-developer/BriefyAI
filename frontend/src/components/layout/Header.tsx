@@ -42,6 +42,7 @@ interface HeaderProps {
   detectedArchetype: ProjectArchetype | null;
   onArchetypeOverrideChange: (archetype: ProjectArchetype | null) => void;
   decisionDebt: DecisionDebtSummary | null;
+  healthStatus?: ApiHealthStatus;
   onPrintBrief?: () => void;
 }
 
@@ -63,6 +64,7 @@ export function Header({
   detectedArchetype,
   onArchetypeOverrideChange,
   decisionDebt,
+  healthStatus,
   onPrintBrief,
 }: HeaderProps) {
   const showSidebarBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -233,6 +235,37 @@ export function Header({
                   </option>
                 ))}
               </select>
+
+              {healthStatus && (
+                <div
+                  className="studio-status-pill hidden sm:inline-flex"
+                  title={
+                    healthStatus === "online"
+                      ? "Backend API is online and responding"
+                      : healthStatus === "offline"
+                        ? "Backend API is unreachable"
+                        : "Checking backend API status..."
+                  }
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full border border-[#141418] ${
+                      healthStatus === "online"
+                        ? "bg-emerald-500"
+                        : healthStatus === "offline"
+                          ? "bg-rose-500"
+                          : "bg-amber-400 animate-pulse"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {healthStatus === "online"
+                      ? "API Online"
+                      : healthStatus === "offline"
+                        ? "API Offline"
+                        : "Checking API"}
+                  </span>
+                </div>
+              )}
 
               {decisionDebt !== null && healthScore !== null && (
                 <div
