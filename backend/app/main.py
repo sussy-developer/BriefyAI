@@ -2,16 +2,19 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.routes import brief, health, projects
 from app.core.config import get_settings
 from app.db.connection import init_db
+from app.engine.extraction.nlp_pipeline import get_nlp
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Ensure SQLite schema is initialized at startup."""
+    """Ensure SQLite schema is initialized and spaCy model is warm at startup."""
     init_db()
+    get_nlp()
     yield
 
 
@@ -24,6 +27,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

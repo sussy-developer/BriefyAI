@@ -158,11 +158,15 @@ class AudioTranscriber:
         self,
         model_name: str | None = None,
         max_bytes: int | None = None,
+        beam_size: int | None = None,
     ) -> None:
         settings = get_settings()
         self.model_name = model_name or settings.whisper_model
         self.max_bytes = (
             max_bytes if max_bytes is not None else settings.max_audio_upload_bytes
+        )
+        self.beam_size = (
+            beam_size if beam_size is not None else settings.whisper_beam_size
         )
 
     def _run_whisper(
@@ -175,7 +179,7 @@ class AudioTranscriber:
     ) -> tuple[str, str | None]:
         segments, info = model.transcribe(
             audio_samples,
-            beam_size=5,
+            beam_size=self.beam_size,
             vad_filter=vad_filter,
             language=language,
             initial_prompt=_TRANSCRIPTION_PROMPT if vad_filter else None,

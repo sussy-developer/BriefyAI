@@ -32,6 +32,21 @@ export function resolveApiBase(rawBase?: string): string {
 
 const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE_URL);
 
+if (typeof document !== "undefined" && /^https?:\/\//i.test(API_BASE)) {
+  try {
+    const apiOrigin = new URL(API_BASE).origin;
+    if (!document.querySelector(`link[rel="preconnect"][href="${apiOrigin}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = apiOrigin;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    }
+  } catch {
+    // Ignore malformed API URLs during preconnect setup.
+  }
+}
+
 function extractErrorMessage(payload: unknown, fallback: string): string {
   if (typeof payload === "string" && payload.trim()) {
     return payload.trim();

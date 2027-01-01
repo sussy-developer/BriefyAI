@@ -23,6 +23,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY app ./app
 COPY scripts ./scripts
 
+RUN python scripts/reset_demo_db.py --seed
+
 EXPOSE 8000
 
 CMD sh -c 'if [ ! -f "${SQLITE_DB_PATH:-briefready.db}" ]; then python scripts/reset_demo_db.py --seed; fi && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}'
