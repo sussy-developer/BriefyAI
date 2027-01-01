@@ -30,15 +30,20 @@
   <!-- Soft Editorial Glow inside card right -->
   <ellipse cx="955" cy="198" rx="170" ry="135" fill="url(#peachGlow)" />
 
-  <!-- Brand Title (Newsreader Display Serif) -->
-  <text x="66" y="138" class="font-display" font-size="80" font-weight="600" fill="#141418" letter-spacing="-0.02em">BriefReady</text>
+  <!-- Eyebrow + BPdotsSquare Vector Wordmark ("BriefReady") -->
+  <text x="68" y="66" class="font-sans" font-size="14" font-weight="700" fill="#434956" letter-spacing="0.22em">LOCAL STUDIO</text>
+  <path
+    fill="#141418"
+    aria-label="BriefReady"
+    d="M66 82h11v11h-11zM77 82h11v11h-11zM88 82h11v11h-11zM99 82h11v11h-11zM66 93h11v11h-11zM110 93h11v11h-11zM66 104h11v11h-11zM110 104h11v11h-11zM66 115h11v11h-11zM77 115h11v11h-11zM88 115h11v11h-11zM99 115h11v11h-11zM66 126h11v11h-11zM110 126h11v11h-11zM66 137h11v11h-11zM110 137h11v11h-11zM66 148h11v11h-11zM77 148h11v11h-11zM88 148h11v11h-11zM99 148h11v11h-11zM135 104h11v11h-11zM157 104h11v11h-11zM168 104h11v11h-11zM179 104h11v11h-11zM135 115h11v11h-11zM146 115h11v11h-11zM135 126h11v11h-11zM135 137h11v11h-11zM135 148h11v11h-11zM146 148h11v11h-11zM157 148h11v11h-11zM226 82h11v11h-11zM215 104h11v11h-11zM226 104h11v11h-11zM226 115h11v11h-11zM226 126h11v11h-11zM226 137h11v11h-11zM204 148h11v11h-11zM215 148h11v11h-11zM226 148h11v11h-11zM237 148h11v11h-11zM248 148h11v11h-11zM284 104h11v11h-11zM295 104h11v11h-11zM306 104h11v11h-11zM273 115h11v11h-11zM317 115h11v11h-11zM273 126h11v11h-11zM284 126h11v11h-11zM295 126h11v11h-11zM306 126h11v11h-11zM317 126h11v11h-11zM273 137h11v11h-11zM284 148h11v11h-11zM295 148h11v11h-11zM306 148h11v11h-11zM317 148h11v11h-11zM364 82h11v11h-11zM375 82h11v11h-11zM386 82h11v11h-11zM353 93h11v11h-11zM342 104h11v11h-11zM353 104h11v11h-11zM364 104h11v11h-11zM375 104h11v11h-11zM386 104h11v11h-11zM353 115h11v11h-11zM353 126h11v11h-11zM353 137h11v11h-11zM342 148h11v11h-11zM353 148h11v11h-11zM364 148h11v11h-11zM375 148h11v11h-11zM386 148h11v11h-11zM411 82h11v11h-11zM422 82h11v11h-11zM433 82h11v11h-11zM444 82h11v11h-11zM411 93h11v11h-11zM455 93h11v11h-11zM411 104h11v11h-11zM455 104h11v11h-11zM411 115h11v11h-11zM422 115h11v11h-11zM433 115h11v11h-11zM444 115h11v11h-11zM411 126h11v11h-11zM444 126h11v11h-11zM411 137h11v11h-11zM455 137h11v11h-11zM411 148h11v11h-11zM455 148h11v11h-11zM491 104h11v11h-11zM502 104h11v11h-11zM513 104h11v11h-11zM480 115h11v11h-11zM524 115h11v11h-11zM480 126h11v11h-11zM491 126h11v11h-11zM502 126h11v11h-11zM513 126h11v11h-11zM524 126h11v11h-11zM480 137h11v11h-11zM491 148h11v11h-11zM502 148h11v11h-11zM513 148h11v11h-11zM524 148h11v11h-11zM560 104h11v11h-11zM571 104h11v11h-11zM582 104h11v11h-11zM593 115h11v11h-11zM560 126h11v11h-11zM571 126h11v11h-11zM582 126h11v11h-11zM593 126h11v11h-11zM549 137h11v11h-11zM593 137h11v11h-11zM560 148h11v11h-11zM571 148h11v11h-11zM582 148h11v11h-11zM593 148h11v11h-11zM662 82h11v11h-11zM662 93h11v11h-11zM629 104h11v11h-11zM640 104h11v11h-11zM651 104h11v11h-11zM662 104h11v11h-11zM618 115h11v11h-11zM662 115h11v11h-11zM618 126h11v11h-11zM662 126h11v11h-11zM618 137h11v11h-11zM662 137h11v11h-11zM629 148h11v11h-11zM640 148h11v11h-11zM651 148h11v11h-11zM662 148h11v11h-11zM687 104h11v11h-11zM731 104h11v11h-11zM687 115h11v11h-11zM731 115h11v11h-11zM687 126h11v11h-11zM731 126h11v11h-11zM698 137h11v11h-11zM709 137h11v11h-11zM720 137h11v11h-11zM731 137h11v11h-11zM731 148h11v11h-11zM720 159h11v11h-11zM687 170h11v11h-11zM698 170h11v11h-11zM709 170h11v11h-11z"
+  />
 
   <!-- Subtitle (Plus Jakarta Sans) -->
-  <text x="68" y="186" class="font-sans" font-size="19" font-weight="500" fill="#434956">Turn messy WhatsApp threads, client emails &amp; voice notes into</text>
-  <text x="68" y="214" class="font-sans" font-size="19" font-weight="700" fill="#141418">quote-verified engineering briefs with zero silent assumptions.</text>
+  <text x="68" y="216" class="font-sans" font-size="19" font-weight="500" fill="#434956">Turn messy WhatsApp threads, client emails &amp; voice notes into</text>
+  <text x="68" y="244" class="font-sans" font-size="19" font-weight="700" fill="#141418">quote-verified engineering briefs with zero silent assumptions.</text>
 
   <!-- Studio Metric Chips -->
-  <g transform="translate(68, 252)">
+  <g transform="translate(68, 276)">
     <!-- Chip 1 -->
     <rect x="2" y="2" width="166" height="36" rx="10" fill="#141418" />
     <rect x="0" y="0" width="166" height="36" rx="10" fill="#EAE4FF" stroke="#141418" stroke-width="1.8" />
