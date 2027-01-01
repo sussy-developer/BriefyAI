@@ -1,659 +1,721 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  Copy,
-  FolderKanban,
-  GitBranch,
-  Plus,
-  Search,
-  ShieldAlert,
-  TrendingUp,
-  Trash2,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { Header } from "./components/layout/Header";
+import type { ApiHealthStatus } from "./components/layout/Header";
+import { BriefEditorPanel } from "./features/brief/BriefEditorPanel";
+import { OutreachComposer } from "./features/brief/OutreachComposer";
+import { SourceEvidenceViewer } from "./features/evidence/SourceEvidenceViewer";
+import { ScopeFindingsPanel } from "./features/findings/ScopeFindingsPanel";
+import type { WorkspaceTab } from "./features/findings/ScopeFindingsPanel";
 import { RequestInputPanel } from "./features/ingest/RequestInputPanel";
 import {
-  ScopeFindingsPanel,
-  WorkspaceTab,
-} from "./features/findings/ScopeFindingsPanel";
-import { analyzeRequest, checkApiHealth } from "./lib/api";
-import {
-  DomainArchetype,
-  InputMode,
-  ProjectWorkspaceData,
-  SourceSpan,
-} from "./types/brief";
+  ApiError,
+  analyzeProject,
+  exportBrief,
+  getHealth,
+  getProject,
+  listProjects,
+  updateBrief,
+  updateFindingItem,
+} from "./lib/briefApi";
+import { PROJECT_ARCHETYPES } from "./types/api";
+import type {
+  AnalyzeResponse,
+  BriefUpdateRequest,
+  ExportFormat,
+  ItemUpdateRequest,
+  OutreachTone,
+  ProjectArchetype,
+  ProjectSummary,
+} from "./types/api";
 
-const HUB_KEY = "briefready_projects_hub_v3";
+const ARCHETYPE_LABELS: Record<ProjectArchetype, string> = {
+  website: "Website",
+  ecommerce: "E-commerce",
+  app: "App",
+  redesign: "Redesign",
+};
 
-const SAMPLES: {
-  label: string;
-  name: string;
-  archetype: DomainArchetype;
-  text: string;
-}[] = [
-  {
-    label: "Vague one-liner",
-    name: "New Project",
-    archetype: "Website / Landing",
-    text: "Need a modern website quickly, pages: home, about, services, etc. ASAP budget tight.",
-  },
-  {
-    label: "Messy WhatsApp",
-    name: "New Project",
-    archetype: "E-commerce Playbook",
-    text: "[11:18] Client: Hi, need an online store. Home, Shop, Contact pages with cart, no animations keep it clean.\n[11:19] Client: Actually, add smooth animations to every section.\n[11:20] Client: urgent plz asap, budget tight.",
-  },
-  {
-    label: "Contradiction demo",
-    name: "New Project",
-    archetype: "Web / Mobile App",
-    text: "[09:10] Client: Keep it static and cheap, no backend.\n[09:15] Client: Also add client dashboard with live billing and payment gateway ASAP.",
-  },
-];
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
 
-function createProject(
-  name = "New Project",
-  archetype: DomainArchetype = "E-commerce Playbook",
-  rawText = ""
-): ProjectWorkspaceData {
-  return {
-    id: `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-    name,
-    archetype,
-    updatedAt: new Date().toLocaleString(),
-    rawText,
-    inputMode: "WhatsApp Thread",
-    cleanBoilerplate: true,
-    messages: [],
-    flaggedShorthand: [],
-    decisionHealth: null,
-    findings: [],
-    conflicts: [],
-    brief: null,
-    blockerQuestions: [],
-  };
+function formatError(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+}
+
+function formatTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso;
+  }
+  return parsed.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function debtBadgeTone(score: number): string {
+  if (score >= 50) {
+    return "bg-rose-50 text-rose-700 ring-rose-200";
+  }
+  if (score >= 20) {
+    return "bg-amber-50 text-amber-800 ring-amber-200";
+  }
+  return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  const copied = document.execCommand("copy");
+  document.body.removeChild(textarea);
+  if (!copied) {
+    throw new Error("Clipboard copy was blocked by the browser.");
+  }
+}
+
+function triggerFileDownload(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 export default function App() {
-  const [projects, setProjects] = useState<ProjectWorkspaceData[]>(() => {
-    try {
-      const saved = localStorage.getItem(HUB_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ProjectWorkspaceData[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [createProject("New Project", "E-commerce Playbook", "")];
-  });
+  const [view, setView] = useState<"hub" | "workspace">("hub");
+  const [healthStatus, setHealthStatus] = useState<ApiHealthStatus>("checking");
 
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("firewall");
-  const [activeSpan, setActiveSpan] = useState<SourceSpan | undefined>(
-    undefined
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState<boolean>(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [archetypeFilter, setArchetypeFilter] = useState<
+    "all" | ProjectArchetype
+  >("all");
+
+  const [activeAnalysis, setActiveAnalysis] = useState<AnalyzeResponse | null>(
+    null,
   );
-  const [loading, setLoading] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [initialDebtScore, setInitialDebtScore] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("firewall");
+  const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
+  const [selectedTone, setSelectedTone] = useState<OutreachTone>("whatsapp");
+
+  const [rawText, setRawText] = useState<string>("");
+  const [projectTitle, setProjectTitle] = useState<string>("");
+  const [archetypeOverride, setArchetypeOverride] =
+    useState<ProjectArchetype | null>(null);
+  const [voiceNoteMode, setVoiceNoteMode] = useState<boolean>(false);
+  const [hinglishPackEnabled, setHinglishPackEnabled] = useState<boolean>(true);
+
+  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [isLoadingProject, setIsLoadingProject] = useState<boolean>(false);
+  const [isSavingTitle, setIsSavingTitle] = useState<boolean>(false);
+  const [isSavingBrief, setIsSavingBrief] = useState<boolean>(false);
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [hubName, setHubName] = useState("");
-  const [hubArchetype, setHubArchetype] =
-    useState<DomainArchetype>("E-commerce Playbook");
-  const [hubMode, setHubMode] = useState<InputMode>("WhatsApp Thread");
-  const [hubClean, setHubClean] = useState(true);
-  const [hubText, setHubText] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterArchetype, setFilterArchetype] = useState<string>("ALL");
-
-  useEffect(() => {
-    checkApiHealth();
+  const showToast = useCallback((message: string) => {
+    setToast(message);
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(HUB_KEY, JSON.stringify(projects));
-    } catch {
-      // ignore
-    }
-  }, [projects]);
-
-  const notify = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2000);
-  };
-
-  const activeProject = projects.find((p) => p.id === activeId) || null;
-
-  const filteredProjects = useMemo(() => {
-    return projects.filter((p) => {
-      const matchesQuery =
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.rawText.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesType =
-        filterArchetype === "ALL" || p.archetype === filterArchetype;
-      return matchesQuery && matchesType;
-    });
-  }, [projects, searchQuery, filterArchetype]);
-
-  const updateActive = (
-    updater: (prev: ProjectWorkspaceData) => ProjectWorkspaceData
-  ) => {
-    if (!activeId) return;
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === activeId
-          ? { ...updater(p), updatedAt: new Date().toLocaleString() }
-          : p
-      )
-    );
-  };
-
-  const handleCreateOnly = () => {
-    const created = createProject(
-      hubName.trim() || "New Project",
-      hubArchetype,
-      hubText
-    );
-    created.inputMode = hubMode;
-    created.cleanBoilerplate = hubClean;
-    setProjects((prev) => [created, ...prev]);
-    setHubName("");
-    setHubText("");
-    setActiveId(created.id);
-    setActiveTab("firewall");
-    setActiveSpan(undefined);
-    notify("Project created");
-  };
-
-  const handleHubAnalyze = async () => {
-    const textToAnalyze = hubText.trim();
-    if (!textToAnalyze) {
-      handleCreateOnly();
+    if (!toast) {
       return;
     }
-    setLoading(true);
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const refreshHealth = useCallback(async (signal?: AbortSignal) => {
+    setHealthStatus("checking");
     try {
-      const name = hubName.trim() || "New Project";
-      const data = await analyzeRequest({
-        projectName: name,
-        rawText: textToAnalyze,
-        inputMode: hubMode,
-        cleanBoilerplate: hubClean,
-        archetype: hubArchetype,
+      await getHealth(signal);
+      setHealthStatus("online");
+    } catch (error) {
+      if (isAbortError(error)) {
+        return;
+      }
+      setHealthStatus("offline");
+    }
+  }, []);
+
+  const refreshProjects = useCallback(async (signal?: AbortSignal) => {
+    setIsLoadingProjects(true);
+    setProjectsError(null);
+    try {
+      const data = await listProjects(signal);
+      setProjects(data);
+    } catch (error) {
+      if (isAbortError(error)) {
+        return;
+      }
+      setProjectsError(
+        formatError(error, "Could not load saved projects from the backend."),
+      );
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoadingProjects(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshHealth(controller.signal);
+    void refreshProjects(controller.signal);
+    return () => controller.abort();
+  }, [refreshHealth, refreshProjects]);
+
+  const filteredProjects = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return projects.filter((proj) => {
+      if (archetypeFilter !== "all" && proj.archetype !== archetypeFilter) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      const titleMatch = (proj.name ?? "").toLowerCase().includes(needle);
+      const clientMatch = (proj.client_name ?? "")
+        .toLowerCase()
+        .includes(needle);
+      const archMatch = proj.archetype.toLowerCase().includes(needle);
+      return titleMatch || clientMatch || archMatch;
+    });
+  }, [projects, searchQuery, archetypeFilter]);
+
+  const anchoredFindings = useMemo(() => {
+    if (!activeAnalysis) {
+      return [];
+    }
+    return [
+      ...activeAnalysis.brief.unclear_items,
+      ...activeAnalysis.brief.confirmed_items,
+    ];
+  }, [activeAnalysis]);
+
+  const handleOpenNewProject = () => {
+    setActiveAnalysis(null);
+    setInitialDebtScore(null);
+    setActiveTab("firewall");
+    setActiveFindingId(null);
+    setRawText("");
+    setProjectTitle("");
+    setArchetypeOverride(null);
+    setVoiceNoteMode(false);
+    setHinglishPackEnabled(true);
+    setWorkspaceError(null);
+    setView("workspace");
+  };
+
+  const handleOpenProject = async (summary: ProjectSummary) => {
+    setView("workspace");
+    setIsLoadingProject(true);
+    setWorkspaceError(null);
+    setActiveFindingId(null);
+    setActiveTab("firewall");
+    setArchetypeOverride(null);
+    try {
+      const loaded = await getProject(summary.id);
+      setActiveAnalysis(loaded);
+      setInitialDebtScore(loaded.decision_debt.score);
+      setRawText(loaded.raw_text);
+      setProjectTitle(loaded.brief.title);
+    } catch (error) {
+      setWorkspaceError(
+        formatError(error, "Could not load the selected project brief."),
+      );
+    } finally {
+      setIsLoadingProject(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (!rawText.trim()) {
+      setWorkspaceError("Paste a client request before running analysis.");
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setWorkspaceError(null);
+    setActiveFindingId(null);
+
+    try {
+      const result = await analyzeProject({
+        raw_text: rawText,
+        project_name: projectTitle.trim() || null,
+        archetype_override: archetypeOverride,
+        voice_note_mode: voiceNoteMode,
+        hinglish_pack_enabled: hinglishPackEnabled,
       });
-      const created: ProjectWorkspaceData = {
-        ...createProject(name, hubArchetype, textToAnalyze),
-        inputMode: hubMode,
-        cleanBoilerplate: hubClean,
-        messages: data.messages,
-        flaggedShorthand: data.flaggedShorthand,
-        decisionHealth: data.decisionHealth,
-        findings: data.findings,
-        conflicts: data.conflicts,
-        brief: data.brief,
-        blockerQuestions: data.blockerQuestions,
-      };
-      setProjects((prev) => [created, ...prev]);
-      setHubName("");
-      setHubText("");
-      setActiveId(created.id);
+      setActiveAnalysis(result);
+      setInitialDebtScore(result.decision_debt.score);
       setActiveTab("firewall");
-      setActiveSpan(data.findings[0]?.span);
-      notify("Scope analyzed & saved");
+      setRawText(result.raw_text);
+      setProjectTitle(result.brief.title);
+      setHealthStatus("online");
+      showToast(
+        `Analyzed brief — Decision Debt ${result.decision_debt.score}/100`,
+      );
+      void refreshProjects();
+    } catch (error) {
+      setWorkspaceError(
+        formatError(error, "Analysis failed. Verify the backend is running."),
+      );
     } finally {
-      setLoading(false);
+      setIsAnalyzing(false);
     }
   };
 
-  const handleWorkspaceAnalyze = async () => {
-    if (!activeProject || !activeProject.rawText.trim()) return;
-    setLoading(true);
+  const handleTitleCommit = async (nextTitle: string) => {
+    if (!activeAnalysis) {
+      return;
+    }
+    const trimmed = nextTitle.trim();
+    if (!trimmed) {
+      setProjectTitle(activeAnalysis.brief.title);
+      return;
+    }
+    if (trimmed === activeAnalysis.brief.title) {
+      return;
+    }
+
+    setIsSavingTitle(true);
     try {
-      const data = await analyzeRequest({
-        projectName: activeProject.name,
-        rawText: activeProject.rawText,
-        inputMode: activeProject.inputMode,
-        cleanBoilerplate: activeProject.cleanBoilerplate,
-        archetype: activeProject.archetype,
+      const updated = await updateBrief(activeAnalysis.project_id, {
+        title: trimmed,
       });
-      updateActive((p) => ({
-        ...p,
-        messages: data.messages,
-        flaggedShorthand: data.flaggedShorthand,
-        decisionHealth: data.decisionHealth,
-        findings: data.findings,
-        conflicts: data.conflicts,
-        brief: data.brief,
-        blockerQuestions: data.blockerQuestions,
-      }));
-      setActiveSpan(data.findings[0]?.span);
-      notify("Workspace updated");
+      setActiveAnalysis(updated);
+      setProjectTitle(updated.brief.title);
+      setProjects((prev) =>
+        prev.map((item) =>
+          item.id === updated.project_id
+            ? { ...item, name: updated.brief.title }
+            : item,
+        ),
+      );
+      showToast("Brief title saved.");
+    } catch (error) {
+      setProjectTitle(activeAnalysis.brief.title);
+      setWorkspaceError(
+        formatError(error, "Could not save the updated brief title."),
+      );
     } finally {
-      setLoading(false);
+      setIsSavingTitle(false);
     }
   };
 
-  const handleDuplicate = (proj: ProjectWorkspaceData) => {
-    const copy: ProjectWorkspaceData = {
-      ...proj,
-      id: `proj-${Date.now().toString(36)}`,
-      name: `${proj.name} (Copy)`,
-      updatedAt: new Date().toLocaleString(),
-    };
-    setProjects((prev) => [copy, ...prev]);
-    notify("Project duplicated");
+  const handleSaveBrief = async (payload: BriefUpdateRequest) => {
+    if (!activeAnalysis) {
+      return;
+    }
+    setIsSavingBrief(true);
+    setWorkspaceError(null);
+    try {
+      const updated = await updateBrief(activeAnalysis.project_id, payload);
+      setActiveAnalysis(updated);
+      setProjectTitle(updated.brief.title);
+      setProjects((prev) =>
+        prev.map((proj) =>
+          proj.id === updated.project_id
+            ? { ...proj, name: updated.brief.title }
+            : proj,
+        ),
+      );
+      showToast("Brief changes saved.");
+    } catch (error) {
+      setWorkspaceError(
+        formatError(error, "Could not save brief edits to SQLite."),
+      );
+    } finally {
+      setIsSavingBrief(false);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== id));
-    if (activeId === id) setActiveId(null);
-    notify("Project deleted");
+  const handleExportBrief = async (
+    format: ExportFormat,
+    tone: OutreachTone,
+    action: "copy" | "download",
+  ) => {
+    if (!activeAnalysis) {
+      return;
+    }
+    setIsExporting(true);
+    setWorkspaceError(null);
+    try {
+      const exported = await exportBrief(activeAnalysis.project_id, {
+        format,
+        tone,
+      });
+      if (action === "copy") {
+        await copyTextToClipboard(exported.content);
+        showToast(`Copied ${exported.filename} to clipboard.`);
+      } else {
+        triggerFileDownload(exported.filename, exported.content);
+        showToast(`Downloaded ${exported.filename}.`);
+      }
+    } catch (error) {
+      setWorkspaceError(formatError(error, "Could not export brief."));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
-  const handleCopyBrief = () => {
-    if (!activeProject?.brief) return;
-    const b = activeProject.brief;
-    const text = `# ${b.projectTitle}\nBudget: ${b.budget}\nTimeline: ${b.timeline}\nHosting: ${b.hostingOwner}\n\n${b.summary}`;
-    navigator.clipboard?.writeText(text);
-    notify("Brief copied");
+  const handleCopyOutreach = async (text: string, toneLabel: string) => {
+    try {
+      await copyTextToClipboard(text);
+      showToast(`Copied ${toneLabel} outreach message.`);
+    } catch (error) {
+      setWorkspaceError(
+        formatError(error, "Could not copy message to clipboard."),
+      );
+    }
+  };
+
+  const handleUpdateFindingItem = async (
+    itemId: string,
+    payload: ItemUpdateRequest,
+  ) => {
+    if (!activeAnalysis) {
+      return;
+    }
+    const prevScore = activeAnalysis.decision_debt.score;
+    setSavingItemId(itemId);
+    setWorkspaceError(null);
+    try {
+      const updated = await updateFindingItem(
+        activeAnalysis.project_id,
+        itemId,
+        payload,
+      );
+      setActiveAnalysis(updated);
+      setProjects((prev) =>
+        prev.map((proj) =>
+          proj.id === updated.project_id
+            ? { ...proj, decision_debt_score: updated.decision_debt.score }
+            : proj,
+        ),
+      );
+      const nextScore = updated.decision_debt.score;
+      if (nextScore !== prevScore) {
+        showToast(`Finding updated — Decision Debt ${prevScore} → ${nextScore}`);
+      } else {
+        showToast("Finding updated.");
+      }
+    } catch (error) {
+      setWorkspaceError(
+        formatError(error, "Could not save the finding override."),
+      );
+    } finally {
+      setSavingItemId(null);
+    }
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-gradient-to-br from-[#FAF8F5] via-[#FFF1E2] to-[#F3ECE1] text-[#111111]">
-      <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden">
-        <div className="absolute -left-20 top-0 h-[420px] w-[420px] rounded-full bg-[#F4A261]/55 blur-[110px]" />
-        <div className="absolute right-[-60px] top-24 h-[460px] w-[460px] rounded-full bg-[#E28338]/40 blur-[120px]" />
-        <div className="absolute bottom-[-80px] left-1/3 h-[380px] w-[520px] rounded-full bg-[#F4A261]/35 blur-[120px]" />
-      </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <Header
+        view={view}
+        healthStatus={healthStatus}
+        onRetryHealth={() => {
+          void refreshHealth();
+          void refreshProjects();
+        }}
+        onBackToHub={() => {
+          setView("hub");
+          void refreshProjects();
+        }}
+        onNewProject={handleOpenNewProject}
+        projectTitle={projectTitle}
+        onProjectTitleChange={setProjectTitle}
+        onProjectTitleCommit={(title) => {
+          void handleTitleCommit(title);
+        }}
+        isSavingTitle={isSavingTitle}
+        archetypeOverride={archetypeOverride}
+        detectedArchetype={activeAnalysis?.archetype ?? null}
+        onArchetypeOverrideChange={setArchetypeOverride}
+        decisionDebt={activeAnalysis?.decision_debt ?? null}
+      />
 
-      <div className="relative z-10">
-        <Header
-          view={activeProject ? "workspace" : "hub"}
-          onBackToHub={() => {
-            setActiveId(null);
-            setShowHistory(false);
-          }}
-          archetype={activeProject?.archetype || hubArchetype}
-          setArchetype={(archetype: DomainArchetype) =>
-            updateActive((p) => ({ ...p, archetype }))
-          }
-          decisionHealth={activeProject?.decisionHealth ?? null}
-          projectName={activeProject?.name || ""}
-          onRenameProject={(name) => updateActive((p) => ({ ...p, name }))}
-          onCopyBrief={handleCopyBrief}
-          onToggleHistory={() => setShowHistory(!showHistory)}
-          onShare={() => {
-            navigator.clipboard?.writeText(window.location.href);
-            notify("Link copied");
-          }}
-        />
+      {toast && (
+        <div
+          role="status"
+          className="fixed right-4 bottom-4 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
 
-        {toast && (
-          <div className="fixed bottom-5 right-5 z-50 rounded-2xl border border-[#F4A261] bg-[#111111] px-4 py-2 text-xs font-semibold text-[#FAF8F5] shadow-[0_12px_30px_rgba(17,17,17,0.28)]">
-            {toast}
+      {view === "hub" ? (
+        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                Project Scope Hub
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Turn messy client messages into quote-verified briefs,
+                deliverables checklists, and low-friction clarification
+                questions.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenNewProject}
+              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-500"
+            >
+              + Analyze New Request
+            </button>
           </div>
-        )}
 
-        {!activeProject ? (
-          <main className="mx-auto max-w-[1160px] px-4 py-8 md:px-6">
-            <section className="rounded-[28px] border border-[#E28338]/35 bg-[#FFFDF9]/75 p-6 shadow-[0_24px_60px_rgba(226,131,56,0.16)] backdrop-blur-xl md:p-8">
-              <div className="mx-auto max-w-[960px]">
-                <div className="text-center">
-                  <h1 className="text-xl font-extrabold tracking-tight text-[#111111] sm:whitespace-nowrap sm:text-2xl md:text-[32px]">
-                    Turn any messy client request into a scope locked brief
-                  </h1>
-                  <p className="mt-2.5 text-sm font-medium text-[#111111]">
-                    Nothing is invented. Every confirmed or unclear claim cites the
-                    exact original quote.
-                  </p>
-                </div>
+          <div className="mb-6 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+            <input
+              type="search"
+              aria-label="Search saved projects"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search saved briefs by title or archetype..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 sm:max-w-sm"
+            />
 
-                <div className="mx-auto mt-6 max-w-[780px] rounded-3xl border border-[#E28338]/40 bg-[#FFFDF9]/80 p-4 shadow-[0_12px_32px_rgba(226,131,56,0.10)] backdrop-blur-lg">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3D6C3] pb-3">
-                    <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E28338]/30 bg-[#F3ECE1] p-1">
-                      {(
-                        [
-                          "WhatsApp Thread",
-                          "Voice Note",
-                          "Raw Text",
-                        ] as InputMode[]
-                      ).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setHubMode(m)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                            hubMode === m
-                              ? "bg-[#F4A261] text-[#111111] shadow-sm"
-                              : "text-[#4A433B] hover:bg-[#FFFDF9]/80 hover:text-[#111111]"
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <select
-                        value={hubArchetype}
-                        onChange={(e) =>
-                          setHubArchetype(e.target.value as DomainArchetype)
-                        }
-                        className="rounded-xl border border-[#E28338]/40 bg-[#FFF1E2] px-2.5 py-1.5 text-xs font-bold text-[#111111] outline-none"
-                      >
-                        <option value="E-commerce Playbook">
-                          E-commerce Playbook
-                        </option>
-                        <option value="Website / Landing">
-                          Website / Landing
-                        </option>
-                        <option value="Web / Mobile App">Web / Mobile App</option>
-                        <option value="Redesign / Bug Fix">
-                          Redesign / Bug Fix
-                        </option>
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => setHubClean(!hubClean)}
-                        className="inline-flex items-center gap-2 text-xs font-bold text-[#111111]"
-                      >
-                        <span>Clean Boilerplate</span>
-                        <span
-                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${
-                            hubClean ? "bg-[#E28338]" : "bg-[#D5C3AA]"
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#111111] transition ${
-                              hubClean ? "translate-x-4" : "translate-x-1"
-                            }`}
-                          />
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <input
-                    value={hubName}
-                    onChange={(e) => setHubName(e.target.value)}
-                    placeholder="New Project"
-                    className="mb-2.5 w-full rounded-2xl border border-[#E3D6C3] bg-[#FAF8F5]/95 px-3.5 py-2.5 text-xs font-bold text-[#111111] placeholder-[#7A6F62] outline-none focus:border-[#E28338] focus:bg-[#FFFDF9]"
-                  />
-
-                  <textarea
-                    value={hubText}
-                    onChange={(e) => setHubText(e.target.value)}
-                    placeholder="Paste client request here..."
-                    className="h-36 w-full resize-none rounded-2xl border border-[#E3D6C3] bg-[#FAF8F5]/95 p-3.5 text-sm leading-relaxed text-[#111111] placeholder-[#7A6F62] outline-none focus:border-[#E28338] focus:bg-[#FFFDF9]"
-                  />
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-[#5A5248]">
-                      Browser-local storage · FastAPI compatible
-                    </span>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCreateOnly}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E28338]/60 bg-[#FFF1E2] px-3.5 py-2 text-xs font-bold text-[#111111] transition hover:bg-[#F4A261]"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> New Project
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleHubAnalyze}
-                        disabled={loading}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2 text-xs font-bold text-[#FAF8F5] shadow-[0_8px_20px_rgba(17,17,17,0.20)] transition hover:bg-[#2B2622] disabled:opacity-60"
-                      >
-                        {loading ? "Analyzing..." : "Analyze Request"}
-                        <ArrowRight className="h-3.5 w-3.5 text-[#F4A261]" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
-                  <span className="font-semibold text-[#5A5248]">Samples:</span>
-                  {SAMPLES.map((s) => (
-                    <button
-                      key={s.label}
-                      type="button"
-                      onClick={() => {
-                        setHubName(s.name);
-                        setHubArchetype(s.archetype);
-                        setHubText(s.text);
-                      }}
-                      className="rounded-xl border border-[#E28338]/40 bg-[#FFF1E2]/90 px-3 py-1 font-semibold text-[#111111] transition hover:bg-[#F4A261]"
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-8 grid grid-cols-1 gap-4 border-t border-[#E28338]/25 pt-6 sm:grid-cols-3">
-                <div className="flex items-start gap-3 rounded-2xl border border-[#E28338]/30 bg-[#FFF1E2]/65 p-3.5 backdrop-blur-md">
-                  <div className="rounded-xl bg-[#F4A261] p-2 text-[#111111]">
-                    <FolderKanban className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-[#111111]">
-                      1. Assumption Firewall
-                    </p>
-                    <p className="text-xs text-[#4A433B]">
-                      Blocks unanchored guesses & cites exact quotes.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3 rounded-2xl border border-[#E28338]/30 bg-[#FFF1E2]/65 p-3.5 backdrop-blur-md">
-                  <div className="rounded-xl bg-[#F4A261] p-2 text-[#111111]">
-                    <GitBranch className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-[#111111]">
-                      2. Conflict Detector
-                    </p>
-                    <p className="text-xs text-[#4A433B]">
-                      Preserves both earlier & later statements.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3 rounded-2xl border border-[#E28338]/30 bg-[#FFF1E2]/65 p-3.5 backdrop-blur-md">
-                  <div className="rounded-xl bg-[#F4A261] p-2 text-[#111111]">
-                    <TrendingUp className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-[#111111]">
-                      3. Decision Debt Score
-                    </p>
-                    <p className="text-xs text-[#4A433B]">
-                      Transparent 0–100 health before kickoff.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="mt-8">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-extrabold text-[#111111]">
-                    Projects
-                  </h2>
-                  <span className="rounded-full border border-[#E28338]/40 bg-[#F4A261] px-2.5 py-0.5 text-xs font-bold text-[#111111]">
-                    {filteredProjects.length}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5A5248]" />
-                    <input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search projects..."
-                      className="rounded-xl border border-[#E28338]/35 bg-[#FFFDF9]/85 py-1.5 pl-8 pr-3 text-xs text-[#111111] outline-none focus:border-[#E28338]"
-                    />
-                  </div>
-
-                  <select
-                    value={filterArchetype}
-                    onChange={(e) => setFilterArchetype(e.target.value)}
-                    className="rounded-xl border border-[#E28338]/35 bg-[#FFFDF9]/85 px-3 py-1.5 text-xs font-semibold text-[#111111] outline-none"
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["all", ...PROJECT_ARCHETYPES] as const).map((option) => {
+                const active = archetypeFilter === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setArchetypeFilter(option)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                      active
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    <option value="ALL">All Playbooks</option>
-                    <option value="E-commerce Playbook">
-                      E-commerce Playbook
-                    </option>
-                    <option value="Website / Landing">Website / Landing</option>
-                    <option value="Web / Mobile App">Web / Mobile App</option>
-                    <option value="Redesign / Bug Fix">Redesign / Bug Fix</option>
-                  </select>
-                </div>
-              </div>
+                    {option === "all" ? "All" : ARCHETYPE_LABELS[option]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-              {filteredProjects.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-[#E28338]/50 bg-[#FFFDF9]/75 p-10 text-center text-sm text-[#5A5248] backdrop-blur-md">
-                  No matching projects found.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {filteredProjects.map((p) => (
-                    <div
-                      key={p.id}
-                      onClick={() => {
-                        setActiveId(p.id);
-                        setActiveTab("firewall");
-                        setActiveSpan(p.findings[0]?.span);
-                      }}
-                      className="group flex cursor-pointer flex-col justify-between rounded-3xl border border-[#E28338]/35 bg-[#FFFDF9]/80 p-5 shadow-[0_12px_30px_rgba(226,131,56,0.10)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-[#E28338] hover:bg-[#FFFDF9]"
-                    >
-                      <div>
-                        <div className="mb-3 flex items-center justify-between gap-2">
-                          <span className="rounded-xl border border-[#E28338]/35 bg-[#F4A261]/30 px-2.5 py-1 text-[11px] font-bold text-[#111111]">
-                            {p.archetype}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDuplicate(p);
-                              }}
-                              className="rounded-lg p-1 text-[#5A5248] hover:bg-[#F4A261]/30 hover:text-[#111111]"
-                              title="Duplicate"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDelete(p.id);
-                              }}
-                              className="rounded-lg p-1 text-[#5A5248] hover:bg-[#FDECEC] hover:text-[#7F1D1D]"
-                              title="Delete"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
+          {projectsError && (
+            <div
+              role="alert"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            >
+              <span>{projectsError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void refreshHealth();
+                  void refreshProjects();
+                }}
+                className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
-                        <h3 className="text-base font-extrabold text-[#111111]">
-                          {p.name}
+          {isLoadingProjects ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((slot) => (
+                <div
+                  key={slot}
+                  className="h-36 animate-pulse rounded-xl border border-slate-200 bg-white p-5"
+                >
+                  <div className="h-4 w-2/3 rounded bg-slate-200" />
+                  <div className="mt-3 h-3 w-1/3 rounded bg-slate-100" />
+                  <div className="mt-8 h-6 w-1/2 rounded-full bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          ) : filteredProjects.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+              <h2 className="text-base font-semibold text-slate-900">
+                {projects.length === 0
+                  ? "No analyzed projects yet"
+                  : "No matching projects"}
+              </h2>
+              <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                {projects.length === 0
+                  ? "Paste a messy WhatsApp chat, email, or voice-note transcript to run BriefReady's Quote-or-Block audit."
+                  : "Try clearing your search or switching the archetype filter."}
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenNewProject}
+                className="mt-5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              >
+                Start First Scope Audit
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredProjects.map((proj) => {
+                const health = Math.max(0, 100 - proj.decision_debt_score);
+                return (
+                  <button
+                    key={proj.id}
+                    type="button"
+                    onClick={() => {
+                      void handleOpenProject(proj);
+                    }}
+                    className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:border-indigo-300 hover:shadow-sm"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-indigo-700">
+                          {proj.name || "Untitled Project Brief"}
                         </h3>
-                        <p className="mt-1 line-clamp-2 text-xs text-[#5A5248]">
-                          {p.rawText || "Empty draft"}
-                        </p>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-[#E3D6C3] pt-3 text-xs">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-[#111111]">
-                          {p.conflicts.length > 0 && (
-                            <ShieldAlert className="h-3.5 w-3.5 text-[#E28338]" />
-                          )}
-                          {p.decisionHealth !== null
-                            ? `Health ${p.decisionHealth}/100`
-                            : "Draft"}
+                        <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                          {ARCHETYPE_LABELS[proj.archetype]}
                         </span>
-                        <span className="text-[#5A5248]">{p.updatedAt}</span>
                       </div>
+                      <p className="mt-1.5 text-xs text-slate-500">
+                        Saved {formatTimestamp(proj.created_at)}
+                      </p>
                     </div>
-                  ))}
-                </div>
+
+                    <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${debtBadgeTone(proj.decision_debt_score)}`}
+                      >
+                        Debt {proj.decision_debt_score}/100 · Health {health}
+                      </span>
+                      <span className="text-xs font-medium text-indigo-600 transition group-hover:translate-x-0.5">
+                        Open →
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      ) : (
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-5">
+              {activeAnalysis && (
+                <SourceEvidenceViewer
+                  rawText={activeAnalysis.raw_text}
+                  findings={anchoredFindings}
+                  activeFindingId={activeFindingId}
+                  onSelectFinding={setActiveFindingId}
+                />
               )}
-            </section>
-          </main>
-        ) : (
-          <>
-            {showHistory && (
-              <div className="mx-auto max-w-[1520px] px-4 pt-3 md:px-6">
-                <div className="rounded-2xl border border-[#E28338]/35 bg-[#FFF1E2]/80 px-4 py-2.5 text-xs text-[#111111] backdrop-blur-xl">
-                  Project: <strong>{activeProject.name}</strong> · Last updated:{" "}
-                  {activeProject.updatedAt}
+
+              <RequestInputPanel
+                rawText={rawText}
+                onRawTextChange={(nextText) => {
+                  setRawText(nextText);
+                  setWorkspaceError(null);
+                }}
+                voiceNoteMode={voiceNoteMode}
+                onVoiceNoteModeChange={setVoiceNoteMode}
+                hinglishPackEnabled={hinglishPackEnabled}
+                onHinglishPackEnabledChange={setHinglishPackEnabled}
+                onApplyPreset={(preset) => {
+                  setProjectTitle(preset.projectName);
+                  setRawText(preset.rawText);
+                  setVoiceNoteMode(preset.voiceNoteMode);
+                  setHinglishPackEnabled(preset.hinglishPackEnabled);
+                  setArchetypeOverride(null);
+                  setActiveFindingId(null);
+                  setWorkspaceError(null);
+                }}
+                onAnalyze={() => {
+                  void handleAnalyze();
+                }}
+                isAnalyzing={isAnalyzing}
+                activeSpan={null}
+                onClearActiveSpan={() => setActiveFindingId(null)}
+                hasAnalysis={activeAnalysis !== null}
+                errorMessage={workspaceError}
+              />
+            </div>
+
+            <div className="lg:col-span-7">
+              {isLoadingProject ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                  Loading saved brief from SQLite…
                 </div>
-              </div>
-            )}
-
-            <main className="mx-auto grid max-w-[1520px] grid-cols-1 gap-5 p-4 md:p-6 lg:grid-cols-12">
-              <div className="lg:col-span-5">
-                <RequestInputPanel
-                  rawText={activeProject.rawText}
-                  setRawText={(rawText) =>
-                    updateActive((p) => ({ ...p, rawText }))
-                  }
-                  inputMode={activeProject.inputMode}
-                  setInputMode={(inputMode: InputMode) =>
-                    updateActive((p) => ({ ...p, inputMode }))
-                  }
-                  cleanBoilerplate={activeProject.cleanBoilerplate}
-                  setCleanBoilerplate={(cleanBoilerplate) =>
-                    updateActive((p) => ({ ...p, cleanBoilerplate }))
-                  }
-                  voiceAudioName={activeProject.voiceAudioName}
-                  setVoiceAudioName={(voiceAudioName) =>
-                    updateActive((p) => ({ ...p, voiceAudioName }))
-                  }
-                  messages={activeProject.messages}
-                  activeSpan={activeSpan}
-                  flaggedShorthand={activeProject.flaggedShorthand}
-                  onAnalyze={handleWorkspaceAnalyze}
-                  loading={loading}
-                />
-              </div>
-
-              <div className="lg:col-span-7">
+              ) : activeAnalysis === null ? (
+                <section className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Ready to Audit Client Scope
+                  </h2>
+                  <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+                    Paste a client request on the left (or click a sample
+                    preset) and press <strong>Analyze Request</strong>. Every
+                    confirmed or unclear finding will link directly back to its
+                    exact verbatim quote.
+                  </p>
+                </section>
+              ) : (
                 <ScopeFindingsPanel
+                  analysis={activeAnalysis}
+                  initialDebtScore={initialDebtScore}
                   activeTab={activeTab}
-                  setActiveTab={setActiveTab}
-                  decisionHealth={activeProject.decisionHealth}
-                  findings={activeProject.findings}
-                  conflicts={activeProject.conflicts}
-                  brief={activeProject.brief}
-                  questions={activeProject.blockerQuestions}
-                  onSelectSpan={setActiveSpan}
-                  setBrief={(brief) => updateActive((p) => ({ ...p, brief }))}
-                  onPickQuestionOption={(questionId, option) =>
-                    updateActive((p) => ({
-                      ...p,
-                      blockerQuestions: p.blockerQuestions.map((q) =>
-                        q.id === questionId ? { ...q, selected: option } : q
-                      ),
-                    }))
+                  onTabChange={setActiveTab}
+                  activeFindingId={activeFindingId}
+                  onSelectFinding={setActiveFindingId}
+                  savingItemId={savingItemId}
+                  onUpdateFindingItem={handleUpdateFindingItem}
+                  briefTabContent={
+                    <BriefEditorPanel
+                      analysis={activeAnalysis}
+                      selectedTone={selectedTone}
+                      onToneChange={setSelectedTone}
+                      isSavingBrief={isSavingBrief}
+                      onSaveBrief={handleSaveBrief}
+                      isExporting={isExporting}
+                      onExportBrief={handleExportBrief}
+                    />
                   }
-                  onNotify={notify}
+                  questionsTabContent={
+                    <OutreachComposer
+                      questions={activeAnalysis.questions}
+                      outreachByTone={activeAnalysis.outreach_by_tone}
+                      selectedTone={selectedTone}
+                      onToneChange={setSelectedTone}
+                      onCopyOutreach={handleCopyOutreach}
+                    />
+                  }
                 />
-              </div>
-            </main>
-          </>
-        )}
-      </div>
+              )}
+            </div>
+          </div>
+        </main>
+      )}
     </div>
   );
 }

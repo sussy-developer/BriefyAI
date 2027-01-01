@@ -1,301 +1,515 @@
-import { Check, Copy, Download, Printer } from "lucide-react";
-import { useState } from "react";
-import {
-  BlockerQuestion,
-  BriefDraft,
-  OutreachTone,
-  ScopeConflict,
-  ScopeFinding,
-  SourceSpan,
-} from "../../types/brief";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
+import { SCOPE_STATUSES } from "../../types/api";
+import type {
+  AnalyzeResponse,
+  FindingItem,
+  ItemUpdateRequest,
+  ScopeStatus,
+} from "../../types/api";
 
 export type WorkspaceTab = "firewall" | "conflicts" | "brief" | "questions";
 
+type FirewallFilter = "all" | "confirmed" | "unclear" | "missing";
+
+const STATUS_LABELS: Record<ScopeStatus, string> = {
+  confirmed: "Confirmed",
+  unclear: "Unclear",
+  missing: "Missing",
+};
+
 interface ScopeFindingsPanelProps {
+  analysis: AnalyzeResponse;
+  initialDebtScore: number | null;
   activeTab: WorkspaceTab;
-  setActiveTab: (t: WorkspaceTab) => void;
-  decisionHealth: number | null;
-  findings: ScopeFinding[];
-  conflicts: ScopeConflict[];
-  brief: BriefDraft | null;
-  questions: BlockerQuestion[];
-  onSelectSpan: (span?: SourceSpan) => void;
-  setBrief: (b: BriefDraft) => void;
-  onPickQuestionOption: (questionId: string, option: string) => void;
-  onNotify?: (msg: string) => void;
+  onTabChange: (tab: WorkspaceTab) => void;
+  activeFindingId: string | null;
+  onSelectFinding: (findingId: string | null) => void;
+  savingItemId: string | null;
+  onUpdateFindingItem: (
+    itemId: string,
+    payload: ItemUpdateRequest,
+  ) => Promise<void>;
+  briefTabContent?: ReactNode;
+  questionsTabContent?: ReactNode;
 }
 
-async function copyToClipboardSafe(text: string): Promise<boolean> {
-  if (!text) return false;
-  try {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fallback below
+function statusBadgeStyle(item: FindingItem): string {
+  if (item.is_conflict) {
+    return "bg-rose-100 text-rose-800 ring-rose-200";
   }
+  if (item.status === "confirmed" && item.category === "exclusion") {
+    return "bg-slate-200 text-slate-800 ring-slate-300";
+  }
+  if (item.status === "confirmed") {
+    return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+  }
+  if (item.status === "unclear") {
+    return "bg-amber-50 text-amber-800 ring-amber-200";
+  }
+  return "bg-rose-50 text-rose-700 ring-rose-200";
+}
 
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.left = "-9999px";
-    textarea.style.top = "0";
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
+function statusBadgeLabel(item: FindingItem): string {
+  if (item.is_conflict) {
+    return "Conflict";
   }
+  if (item.status === "confirmed" && item.category === "exclusion") {
+    return "Excluded";
+  }
+  return STATUS_LABELS[item.status];
 }
 
 export function ScopeFindingsPanel({
+  analysis,
+  initialDebtScore,
   activeTab,
-  setActiveTab,
-  decisionHealth,
-  findings,
-  conflicts,
-  brief,
-  questions,
-  onSelectSpan,
-  setBrief,
-  onPickQuestionOption,
-  onNotify,
+  onTabChange,
+  activeFindingId,
+  onSelectFinding,
+  savingItemId,
+  onUpdateFindingItem,
+  briefTabContent,
+  questionsTabContent,
 }: ScopeFindingsPanelProps) {
-  const [tone, setTone] = useState<OutreachTone>("WhatsApp");
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FirewallFilter>("all");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [draftSummary, setDraftSummary] = useState<string>("");
+  const [draftStatus, setDraftStatus] = useState<ScopeStatus>("confirmed");
+  const [editValidationError, setEditValidationError] = useState<string | null>(
+    null,
+  );
 
-  const blockersCount = findings.filter((f) => f.status === "Not specified").length;
-  const unclearCount = findings.filter((f) => f.status === "Unclear").length;
+  const { brief, decision_debt: debt } = analysis;
+  const healthScore = Math.max(0, 100 - debt.score);
+  const debtDelta =
+    initialDebtScore !== null ? debt.score - initialDebtScore : 0;
 
-  const copyText = async (key: string, text: string, label = "Copied") => {
-    const ok = await copyToClipboardSafe(text);
-    setCopiedKey(key);
-    onNotify?.(ok ? label : "Copy failed — select text manually");
-    window.setTimeout(() => {
-      setCopiedKey((prev) => (prev === key ? null : prev));
-    }, 1800);
-  };
+  const conflictItems = useMemo(
+    () => brief.unclear_items.filter((item) => item.is_conflict),
+    [brief.unclear_items],
+  );
 
-  const buildClarificationText = (c: ScopeConflict) => {
-    const base = (c.clarification || "").trim();
-    if (base) return base;
-    return `Earlier (${c.earlierTime}): "${c.earlierQuote}" vs Later (${c.laterTime}): "${c.laterQuote}". Please confirm which direction to follow.`;
-  };
+  const orderedFindings = useMemo(
+    () => [
+      ...brief.unclear_items,
+      ...brief.missing_items,
+      ...brief.confirmed_items,
+    ],
+    [brief.unclear_items, brief.missing_items, brief.confirmed_items],
+  );
 
-  const statusBadge = (status: ScopeFinding["status"]) => {
-    if (status === "Confirmed") {
-      return "bg-emerald-50/85 text-emerald-950 border-emerald-700/20";
+  const visibleFindings = useMemo(() => {
+    if (filter === "all") {
+      return orderedFindings;
     }
-    if (status === "Unclear") {
-      return "bg-[#FFF1E2]/90 text-[#7C2D12] border-[#E28338]/45";
+    return orderedFindings.filter((item) => item.status === filter);
+  }, [orderedFindings, filter]);
+
+  const startEditing = (item: FindingItem) => {
+    setEditingItemId(item.id);
+    setDraftSummary(item.summary);
+    setDraftStatus(item.status);
+    setEditValidationError(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingItemId(null);
+    setEditValidationError(null);
+  };
+
+  const saveEdit = async (item: FindingItem) => {
+    const trimmed = draftSummary.trim();
+    if (!trimmed) {
+      setEditValidationError("Summary cannot be empty.");
+      return;
     }
-    return "bg-[#F3ECE1]/85 text-[#3B342D] border-[#D5C3AA]";
+    const statusChanged = draftStatus !== item.status;
+    const summaryChanged = trimmed !== item.summary;
+    if (!statusChanged && !summaryChanged) {
+      cancelEditing();
+      return;
+    }
+
+    setEditValidationError(null);
+    await onUpdateFindingItem(item.id, {
+      status: statusChanged ? draftStatus : undefined,
+      summary: summaryChanged ? trimmed : undefined,
+    });
+    setEditingItemId(null);
   };
 
-  const mcqLines = questions
-    .map(
-      (q, i) =>
-        `${i + 1}. ${q.question}${q.selected ? ` [Selected: ${q.selected}]` : ""}`
-    )
-    .join("\n");
+  const renderFindingCard = (item: FindingItem, emphasizeConflict = false) => {
+    const isSelected = activeFindingId === item.id;
+    const isSaving = savingItemId === item.id;
+    const isEditing = editingItemId === item.id;
 
-  const formattedOutreach =
-    tone === "WhatsApp"
-      ? `Hey! Quick check before locking scope:\n\n${mcqLines}`
-      : tone === "Email"
-      ? `Hi,\n\nPlease confirm these quick details before we finalize the quote:\n\n${mcqLines}`
-      : `Please confirm the following prerequisites prior to kickoff:\n\n${mcqLines}`;
-
-  const downloadBriefMd = () => {
-    if (!brief) return;
-    const md = [
-      `# ${brief.projectTitle}`,
-      `- Budget: ${brief.budget}`,
-      `- Timeline: ${brief.timeline}`,
-      `- Hosting Owner: ${brief.hostingOwner}`,
-      ``,
-      brief.summary,
-      ``,
-      ...brief.deliverables.map(
-        (d) => `- [${d.done ? "x" : " "}] ${d.text} (${d.owner})`
-      ),
-    ].join("\n");
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "briefready-draft.md";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <section className="flex h-full flex-col justify-between rounded-3xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/72 p-4 shadow-[0_14px_40px_rgba(17,17,17,0.06)] backdrop-blur-xl">
-      <div>
-        <div className="mb-4 flex flex-wrap items-center gap-5 border-b border-[#E3D6C3]/75">
-          {(
-            [
-              ["firewall", "Assumption Firewall"],
-              ["conflicts", `Conflicts (${conflicts.length})`],
-              ["brief", "Draft Brief"],
-              ["questions", "Client Questions"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTab(id)}
-              className={`border-b-2 pb-2.5 text-xs font-bold transition ${
-                activeTab === id
-                  ? "border-[#F4A261] text-[#111111]"
-                  : "border-transparent text-[#6B6257] hover:text-[#111111]"
-              }`}
+    return (
+      <article
+        key={item.id}
+        className={`rounded-lg border p-3.5 transition ${
+          isSelected
+            ? "border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200"
+            : emphasizeConflict || item.is_conflict
+              ? "border-rose-200 bg-rose-50/30"
+              : "border-slate-200 bg-white hover:border-slate-300"
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${statusBadgeStyle(item)}`}
             >
-              {label}
+              {statusBadgeLabel(item)}
+            </span>
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              {item.category}
+            </span>
+            {item.evidence ? (
+              <button
+                type="button"
+                onClick={() => onSelectFinding(isSelected ? null : item.id)}
+                className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-100"
+              >
+                {isSelected ? "Highlighted" : "Locate Quote"} [{item.evidence.start}:
+                {item.evidence.end}]
+              </button>
+            ) : (
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                No verbatim quote (Missing)
+              </span>
+            )}
+          </div>
+
+          {!isEditing && (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => startEditing(item)}
+              className="text-xs font-medium text-slate-600 hover:text-indigo-700 disabled:opacity-50"
+            >
+              Edit
             </button>
-          ))}
+          )}
         </div>
 
-        {activeTab === "firewall" && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-4 backdrop-blur-md">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-medium text-[#6B6257]">
-                    Project Decision Health
-                  </p>
-                  <p className="mt-0.5 text-2xl font-extrabold text-[#111111]">
-                    {decisionHealth ?? 0}/100
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                  <span className="rounded-full border border-[#E3D6C3] bg-[#F3ECE1]/85 px-2.5 py-0.5 text-[#111111]">
-                    {blockersCount} Blockers
-                  </span>
-                  <span className="rounded-full border border-[#E28338]/40 bg-[#FFF1E2]/85 px-2.5 py-0.5 text-[#7C2D12]">
-                    {unclearCount} Unclear
-                  </span>
-                  <span className="rounded-full border border-red-700/20 bg-[#FDECEC]/85 px-2.5 py-0.5 text-[#7F1D1D]">
-                    {conflicts.length} Conflict
-                  </span>
-                </div>
-              </div>
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E3D6C3]/80">
-                <div
-                  className="h-full rounded-full bg-[#F4A261] transition-all"
-                  style={{ width: `${decisionHealth ?? 0}%` }}
-                />
-              </div>
+        {isEditing ? (
+          <div className="mt-3 space-y-2.5 rounded-md border border-indigo-200 bg-white p-3">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Summary
+              </label>
+              <input
+                type="text"
+                value={draftSummary}
+                onChange={(event) => setDraftSummary(event.target.value)}
+                maxLength={500}
+                className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              />
             </div>
 
-            {findings.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
-                Paste a client request on the left and click <strong>Analyze</strong>.
-              </div>
-            ) : (
-              <div className="divide-y divide-[#E3D6C3]/70 overflow-hidden rounded-2xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/75 backdrop-blur-md">
-                {findings.map((f) => (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Status:
+                </span>
+                {SCOPE_STATUSES.map((statusOption) => (
                   <button
-                    key={f.id}
+                    key={statusOption}
                     type="button"
-                    onClick={() => onSelectSpan(f.span)}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-[#FAF8F5]/90"
+                    onClick={() => setDraftStatus(statusOption)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      draftStatus === statusOption
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    <span
-                      className={`mt-0.5 shrink-0 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${statusBadge(
-                        f.status
-                      )}`}
-                    >
-                      {f.status}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#111111]">
-                        {f.title}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-[#6B6257]">
-                        {f.span?.quote ? `“${f.span.quote}”` : f.note}
-                      </p>
-                    </div>
+                    {STATUS_LABELS[statusOption]}
                   </button>
                 ))}
               </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={cancelEditing}
+                  disabled={isSaving}
+                  className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    void saveEdit(item);
+                  }}
+                  className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {isSaving ? "Saving…" : "Save Override"}
+                </button>
+              </div>
+            </div>
+
+            {editValidationError && (
+              <p className="text-xs text-rose-600">{editValidationError}</p>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="mt-2 text-sm font-medium text-slate-900">
+              {item.summary}
+            </p>
+
+            {item.evidence && (
+              <button
+                type="button"
+                onClick={() => onSelectFinding(isSelected ? null : item.id)}
+                className="mt-1.5 block w-full rounded-md bg-slate-50 px-2.5 py-1.5 text-left font-mono text-xs text-slate-700 ring-1 ring-slate-200/80 transition hover:bg-indigo-50/50 hover:ring-indigo-200"
+              >
+                &ldquo;{item.evidence.quote}&rdquo;
+                {(item.evidence.sender || item.evidence.timestamp) && (
+                  <span className="ml-2 font-sans text-[11px] text-slate-500">
+                    — {[item.evidence.sender, item.evidence.timestamp].filter(Boolean).join(", ")}
+                  </span>
+                )}
+              </button>
             )}
 
-            {conflicts.length > 0 && (
-              <div className="rounded-2xl border border-[#E28338]/55 bg-[#FFF1E2]/65 p-4 backdrop-blur-md">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#111111]">
-                      Potential Requirement Conflict
-                    </span>
-                    <span className="rounded-full bg-[#FDECEC]/90 px-2 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
-                      Review needed
-                    </span>
-                  </div>
+            {item.risk_reason && (
+              <p
+                className={`mt-1.5 text-xs ${
+                  item.is_conflict ? "font-medium text-rose-700" : "text-slate-600"
+                }`}
+              >
+                {item.risk_reason}
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+              {(item.status !== "confirmed" || item.is_conflict) && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    void onUpdateFindingItem(item.id, { status: "confirmed" });
+                  }}
+                  className="rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  {isSaving
+                    ? "Saving…"
+                    : item.is_conflict
+                      ? "Confirm This Direction"
+                      : "Mark Confirmed"}
+                </button>
+              )}
+
+              {item.status !== "unclear" && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    void onUpdateFindingItem(item.id, { status: "unclear" });
+                  }}
+                  className="rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100 disabled:opacity-50"
+                >
+                  Mark Unclear
+                </button>
+              )}
+
+              {item.status !== "missing" && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => {
+                    void onUpdateFindingItem(item.id, { status: "missing" });
+                  }}
+                  className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-200 disabled:opacity-50"
+                >
+                  Mark Missing
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </article>
+    );
+  };
+
+  const healthBarColor =
+    healthScore >= 80
+      ? "bg-emerald-500"
+      : healthScore >= 50
+        ? "bg-amber-500"
+        : "bg-rose-500";
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
+      {/* Decision Debt & Health Summary */}
+      <div className="border-b border-slate-100 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Decision Health &amp; Scope Firewall
+            </h2>
+            <p className="text-xs text-slate-500">
+              Resolve blockers or edit findings below to watch Decision Debt
+              recalculate live.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {debtDelta !== 0 && initialDebtScore !== null && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset ${
+                  debtDelta < 0
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                    : "bg-amber-50 text-amber-800 ring-amber-200"
+                }`}
+              >
+                Session Debt {initialDebtScore} → {debt.score} (
+                {debtDelta > 0 ? `+${debtDelta}` : debtDelta})
+              </span>
+            )}
+            <span className="font-semibold text-slate-800">
+              Health {healthScore}/100
+            </span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-600">
+              Debt {debt.score}/100 ({debt.blocker_count}{" "}
+              {debt.blocker_count === 1 ? "blocker" : "blockers"})
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${healthBarColor}`}
+            style={{ width: `${healthScore}%` }}
+          />
+        </div>
+
+        {debt.top_risks.length > 0 && (
+          <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200/80">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Top Risks Before Quoting
+            </div>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-700">
+              {debt.top_risks.map((risk) => (
+                <li key={risk}>{risk}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Workspace Tabs */}
+      <div
+        role="tablist"
+        aria-label="Scope audit workspace tabs"
+        className="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50/70 px-4 pt-2"
+      >
+        {(
+          [
+            {
+              id: "firewall",
+              label: "Scope Firewall",
+              count: orderedFindings.length,
+            },
+            {
+              id: "conflicts",
+              label: "Conflicts",
+              count: conflictItems.length,
+            },
+            {
+              id: "brief",
+              label: "Brief & Checklist",
+              count: brief.deliverables.length,
+            },
+            {
+              id: "questions",
+              label: "Client Questions",
+              count: analysis.questions.length,
+            },
+          ] as const
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onTabChange(tab.id)}
+              className={`-mb-px inline-flex items-center gap-1.5 rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition ${
+                isActive
+                  ? "border-indigo-600 bg-white text-indigo-700"
+                  : "border-transparent text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                  tab.id === "conflicts" && tab.count > 0
+                    ? "bg-rose-100 text-rose-700"
+                    : isActive
+                      ? "bg-indigo-50 text-indigo-700"
+                      : "bg-slate-200/80 text-slate-600"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab Body */}
+      <div className="p-4">
+        {activeTab === "firewall" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "all", label: `All (${orderedFindings.length})` },
+                    {
+                      id: "unclear",
+                      label: `Unclear / Conflict (${brief.unclear_items.length})`,
+                    },
+                    {
+                      id: "missing",
+                      label: `Missing (${brief.missing_items.length})`,
+                    },
+                    {
+                      id: "confirmed",
+                      label: `Confirmed (${brief.confirmed_items.length})`,
+                    },
+                  ] as const
+                ).map((pill) => (
                   <button
+                    key={pill.id}
                     type="button"
-                    onClick={() => setActiveTab("conflicts")}
-                    className="text-[11px] font-bold text-[#111111] underline"
+                    onClick={() => setFilter(pill.id)}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      filter === pill.id
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    Open Conflicts Tab
+                    {pill.label}
                   </button>
-                </div>
-                {conflicts.map((c) => {
-                  const key = `firewall-conflict-${c.id}`;
-                  const isCopied =
-                    copiedKey === key || copiedKey === `conflict-${c.id}`;
-                  return (
-                    <div key={c.id}>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3 backdrop-blur-md">
-                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                            Earlier Statement ({c.earlierTime})
-                          </p>
-                          <p className="mt-1 text-xs font-medium text-[#111111]">
-                            “{c.earlierQuote}”
-                          </p>
-                        </div>
-                        <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3 backdrop-blur-md">
-                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                            Later Statement ({c.laterTime})
-                          </p>
-                          <p className="mt-1 text-xs font-medium text-[#111111]">
-                            “{c.laterQuote}”
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs italic text-[#3B342D]">
-                          “{buildClarificationText(c)}”
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyText(
-                              key,
-                              buildClarificationText(c),
-                              "Clarification copied"
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-semibold text-[#111111] backdrop-blur-md hover:border-[#F4A261]"
-                        >
-                          {isCopied ? (
-                            <Check className="h-3 w-3 text-emerald-700" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          {isCopied ? "Copied Clarification" : "Copy Clarification"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                ))}
+              </div>
+            </div>
+
+            {visibleFindings.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                No findings in this filter.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {visibleFindings.map((item) => renderFindingCard(item))}
               </div>
             )}
           </div>
@@ -303,240 +517,81 @@ export function ScopeFindingsPanel({
 
         {activeTab === "conflicts" && (
           <div className="space-y-3">
-            {conflicts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
-                No requirement conflicts detected in this thread.
+            {conflictItems.length === 0 ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-6 text-center">
+                <h3 className="text-sm font-semibold text-emerald-900">
+                  No Contradictions Detected
+                </h3>
+                <p className="mt-1 text-xs text-emerald-700">
+                  None of the verified statements in this request contradict
+                  each other.
+                </p>
               </div>
             ) : (
-              conflicts.map((c) => {
-                const key = `conflict-${c.id}`;
-                const isCopied =
-                  copiedKey === key || copiedKey === `firewall-conflict-${c.id}`;
-                const clarificationText = buildClarificationText(c);
-                return (
-                  <div
-                    key={c.id}
-                    className="space-y-3 rounded-2xl border border-[#E28338]/55 bg-[#FFF1E2]/65 p-4 backdrop-blur-md"
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-bold text-[#111111]">{c.title}</p>
-                      <span className="rounded-full bg-[#FDECEC]/90 px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
-                        Review needed
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Earlier ({c.earlierTime})
-                        </p>
-                        <p className="mt-1 text-xs font-semibold text-[#111111]">
-                          “{c.earlierQuote}”
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Later ({c.laterTime})
-                        </p>
-                        <p className="mt-1 text-xs font-semibold text-[#111111]">
-                          “{c.laterQuote}”
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs italic text-[#111111]">
-                        {clarificationText}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyText(key, clarificationText, "Clarification copied")
-                        }
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E28338]/80 bg-[#F4A261]/95 px-3 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#E28338]"
-                      >
-                        {isCopied ? (
-                          <Check className="h-3 w-3" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        {isCopied ? "Copied Clarification" : "Copy Clarification"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
+              <>
+                <p className="text-xs text-slate-600">
+                  BriefReady preserves both conflicting statements without
+                  picking a winner automatically. Confirm the direction your
+                  client agreed to, or click a quote to inspect it in context.
+                </p>
+                <div className="space-y-2.5">
+                  {conflictItems.map((item) => renderFindingCard(item, true))}
+                </div>
+              </>
             )}
           </div>
         )}
 
-        {activeTab === "brief" && (
-          <div className="space-y-3">
-            {!brief ? (
-              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
-                Run Analyze first to generate the editable Draft Brief.
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#111111]">
-                    {brief.projectTitle}
-                  </h3>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={downloadBriefMd}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/80 px-2.5 py-1 text-xs font-semibold backdrop-blur-md"
+        {activeTab === "brief" &&
+          (briefTabContent ?? (
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {brief.title}
+              </h3>
+              {brief.deliverables.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No deliverables generated yet.
+                </p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-slate-800">
+                  {brief.deliverables.map((entry) => (
+                    <li
+                      key={entry}
+                      className="rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2"
                     >
-                      <Download className="h-3.5 w-3.5" /> Export MD
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#F4A261]/95 px-2.5 py-1 text-xs font-bold text-[#111111]"
-                    >
-                      <Printer className="h-3.5 w-3.5" /> Print PDF
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <input
-                    value={brief.budget}
-                    onChange={(e) => setBrief({ ...brief, budget: e.target.value })}
-                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
-                  />
-                  <input
-                    value={brief.timeline}
-                    onChange={(e) => setBrief({ ...brief, timeline: e.target.value })}
-                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
-                  />
-                  <input
-                    value={brief.hostingOwner}
-                    onChange={(e) =>
-                      setBrief({ ...brief, hostingOwner: e.target.value })
-                    }
-                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
-                  />
-                </div>
-                <textarea
-                  value={brief.summary}
-                  onChange={(e) => setBrief({ ...brief, summary: e.target.value })}
-                  className="h-24 w-full rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 p-3 text-xs text-[#111111] backdrop-blur-md"
-                />
-                <div className="space-y-1.5">
-                  {brief.deliverables.map((d) => (
-                    <label
-                      key={d.id}
-                      className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 px-3 py-2 text-xs text-[#111111] backdrop-blur-md"
-                    >
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={d.done}
-                          onChange={() =>
-                            setBrief({
-                              ...brief,
-                              deliverables: brief.deliverables.map((x) =>
-                                x.id === d.id ? { ...x, done: !x.done } : x
-                              ),
-                            })
-                          }
-                          className="accent-[#F4A261]"
-                        />
-                        <span className={d.done ? "line-through opacity-60" : ""}>
-                          {d.text}
-                        </span>
-                      </span>
-                      <span className="rounded bg-[#F3ECE1]/90 px-2 py-0.5 text-[10px] font-semibold">
-                        {d.owner}
-                      </span>
-                    </label>
+                      {entry}
+                    </li>
                   ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {activeTab === "questions" && (
-          <div className="space-y-3">
-            {questions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
-                Run Analyze first to generate Client MCQ Questions.
-              </div>
-            ) : (
-              <>
-                {questions.map((q) => (
-                  <div
-                    key={q.id}
-                    className="rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-3 backdrop-blur-md"
-                  >
-                    <p className="text-xs font-bold text-[#111111]">{q.question}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {q.options.map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => onPickQuestionOption(q.id, opt)}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                            q.selected === opt
-                              ? "border-[#E28338] bg-[#F4A261] text-[#111111]"
-                              : "border-[#E3D6C3] bg-[#FFFDF9]/85 text-[#111111]"
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <pre className="whitespace-pre-wrap rounded-2xl border border-[#E3D6C3]/80 bg-[#F3ECE1]/75 p-3 font-sans text-xs text-[#111111] backdrop-blur-md">
-                  {formattedOutreach}
-                </pre>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {questions.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-3 backdrop-blur-md">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#111111]">
-              Client MCQ Questions (Draft)
-            </span>
-            <div className="flex items-center gap-1.5">
-              {(["WhatsApp", "Email", "Formal"] as OutreachTone[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTone(t)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                    tone === t
-                      ? "bg-[#F4A261] text-[#111111]"
-                      : "border border-[#E3D6C3] bg-[#FFFDF9]/80 text-[#5A5248]"
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => copyText("mcq", formattedOutreach, "MCQ copied")}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
-              >
-                {copiedKey === "mcq" ? (
-                  <Check className="h-3 w-3 text-emerald-700" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                {copiedKey === "mcq" ? "Copied" : "Copy"}
-              </button>
+                </ul>
+              )}
             </div>
-          </div>
-          <p className="mt-1.5 truncate text-xs text-[#5A5248]">
-            1. {questions[0].question}
-          </p>
-        </div>
-      )}
+          ))}
+
+        {activeTab === "questions" &&
+          (questionsTabContent ?? (
+            <div className="space-y-3">
+              {analysis.questions.length === 0 ? (
+                <p className="text-xs text-emerald-700">
+                  No open blocker questions — ready to share the brief and
+                  quote.
+                </p>
+              ) : (
+                <ol className="list-decimal space-y-2 pl-5 text-xs text-slate-800">
+                  {analysis.questions.map((question) => (
+                    <li key={question.id}>
+                      <div className="font-medium text-slate-900">
+                        {question.prompt}
+                      </div>
+                      <div className="mt-0.5 text-slate-500">
+                        {question.options.join(" · ")}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ))}
+      </div>
     </section>
   );
 }

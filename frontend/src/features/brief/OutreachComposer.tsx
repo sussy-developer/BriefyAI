@@ -1,112 +1,228 @@
-import { useState } from "react";
-import { Check, Copy, Send } from "lucide-react";
-import { BlockerQuestion, OutreachTone } from "../../types/brief";
+import { useEffect, useState } from "react";
+
+import { OUTREACH_TONES } from "../../types/api";
+import type { BlockerQuestion, OutreachTone } from "../../types/api";
+
+const TONE_META: Record<OutreachTone, { label: string; hint: string }> = {
+  whatsapp: {
+    label: "WhatsApp",
+    hint: "Short mobile reply format (1A, 2B)",
+  },
+  email: {
+    label: "Email",
+    hint: "Friendly structured follow-up with subject line",
+  },
+  formal: {
+    label: "Formal",
+    hint: "Proposal-ready commercial scope clarification",
+  },
+};
+
+const OPTION_LETTERS = ["A", "B", "C", "D", "E"] as const;
 
 interface OutreachComposerProps {
   questions: BlockerQuestion[];
-  onPickOption: (questionId: string, option: string) => void;
+  outreachByTone: Record<OutreachTone, string>;
+  selectedTone: OutreachTone;
+  onToneChange: (tone: OutreachTone) => void;
+  onCopyOutreach: (text: string, toneLabel: string) => Promise<void>;
 }
 
-const TONES: OutreachTone[] = ["WhatsApp", "Email", "Formal"];
+function priorityBadge(priority: number): { label: string; className: string } {
+  if (priority === 1) {
+    return {
+      label: "P1 · Conflict",
+      className: "bg-rose-100 text-rose-800 ring-rose-200",
+    };
+  }
+  if (priority === 2) {
+    return {
+      label: "P2 · Critical Blocker",
+      className: "bg-amber-100 text-amber-900 ring-amber-200",
+    };
+  }
+  if (priority === 3) {
+    return {
+      label: "P3 · Ambiguity",
+      className: "bg-indigo-50 text-indigo-800 ring-indigo-200",
+    };
+  }
+  return {
+    label: `P${priority} · Detail`,
+    className: "bg-slate-100 text-slate-700 ring-slate-200",
+  };
+}
 
 export function OutreachComposer({
   questions,
-  onPickOption,
+  outreachByTone,
+  selectedTone,
+  onToneChange,
+  onCopyOutreach,
 }: OutreachComposerProps) {
-  const [tone, setTone] = useState<OutreachTone>("WhatsApp");
-  const [copied, setCopied] = useState(false);
+  const generatedMessage = outreachByTone[selectedTone] ?? "";
+  const [draftMessage, setDraftMessage] = useState<string>(generatedMessage);
 
-  if (questions.length === 0) return null;
+  useEffect(() => {
+    setDraftMessage(generatedMessage);
+  }, [generatedMessage]);
 
-  const lines = questions
-    .map(
-      (q, i) =>
-        `${i + 1}. ${q.question}${q.selected ? ` [Selected: ${q.selected}]` : ""}\n   ${q.options.join(" / ")}`
-    )
-    .join("\n\n");
-
-  const message =
-    tone === "WhatsApp"
-      ? `Quick check before locking scope:\n\n${lines}`
-      : tone === "Email"
-      ? `Hi,\n\nPlease confirm these blockers before we finalize:\n\n${lines}`
-      : `Please confirm the following scope prerequisites prior to kickoff:\n\n${lines}`;
-
-  const copyMessage = () => {
-    navigator.clipboard.writeText(message);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+  const isEdited = draftMessage !== generatedMessage;
 
   return (
-    <section className="rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-[0_1px_0_#E3D6C3]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Send className="h-4 w-4 text-[#E28338]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[#111111]">
-            Blocker Outreach
-          </span>
+    <div className="space-y-5">
+      {/* Prioritized Blocker Questions */}
+      <div>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              Prioritized Client Questions ({questions.length})
+            </h3>
+            <p className="text-xs text-slate-500">
+              Low-friction multiple-choice prompts ranked by risk (conflicts and
+              critical blockers first). Never asks about already-confirmed facts.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {TONES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTone(t)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
-                tone === t
-                  ? "bg-[#F4A261] text-[#111111]"
-                  : "border border-[#E3D6C3] bg-[#F3ECE1] text-[#4A433B]"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        {questions.length === 0 ? (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-5 text-center">
+            <h4 className="text-sm font-semibold text-emerald-900">
+              No Open Blocker Questions
+            </h4>
+            <p className="mt-1 text-xs text-emerald-700">
+              All detected scope requirements and playbook decisions are
+              settled. Use the ready-to-send confirmation message below.
+            </p>
+          </div>
+        ) : (
+          <ol className="space-y-2.5">
+            {questions.map((question, index) => {
+              const badge = priorityBadge(question.priority);
+              return (
+                <li
+                  key={question.id}
+                  className="rounded-lg border border-slate-200 bg-white p-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-500">
+                      Question {index + 1}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${badge.className}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm font-medium text-slate-900">
+                    {question.prompt}
+                  </p>
+                  {question.options.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {question.options.map((option, optIdx) => {
+                        const letter =
+                          OPTION_LETTERS[optIdx] ?? String(optIdx + 1);
+                        return (
+                          <span
+                            key={`${question.id}-${letter}`}
+                            className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700 ring-1 ring-slate-200"
+                          >
+                            <span className="font-semibold text-indigo-700">
+                              {letter}.
+                            </span>
+                            <span>{option}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </div>
 
-      <div className="mb-3 space-y-2">
-        {questions.map((q) => (
+      {/* Copyable Multi-Tone Outreach Draft */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              Ready-to-Send Client Message
+            </h3>
+            <p className="text-xs text-slate-500">
+              {TONE_META[selectedTone].hint}
+            </p>
+          </div>
+
           <div
-            key={q.id}
-            className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-2.5"
+            role="tablist"
+            aria-label="Outreach tone switcher"
+            className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5"
           >
-            <p className="text-xs font-bold text-[#111111]">{q.question}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {q.options.map((opt) => (
+            {OUTREACH_TONES.map((tone) => {
+              const active = selectedTone === tone;
+              return (
                 <button
-                  key={opt}
+                  key={tone}
                   type="button"
-                  onClick={() => onPickOption(q.id, opt)}
-                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                    q.selected === opt
-                      ? "border-[#E28338] bg-[#F4A261] font-bold text-[#111111]"
-                      : "border-[#E3D6C3] bg-[#FFFDF9] text-[#111111] hover:border-[#F4A261]"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onToneChange(tone)}
+                  className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                    active
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  {opt}
+                  {TONE_META[tone].label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
+        </div>
 
-      <pre className="whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#F3ECE1]/70 p-3 font-mono text-[11px] leading-relaxed text-[#111111]">
-        {message}
-      </pre>
+        <label htmlFor="outreach-draft-textarea" className="sr-only">
+          Client outreach message draft
+        </label>
+        <textarea
+          id="outreach-draft-textarea"
+          value={draftMessage}
+          onChange={(event) => setDraftMessage(event.target.value)}
+          rows={10}
+          className="mt-3 w-full resize-y rounded-lg border border-slate-200 bg-white p-3 font-mono text-xs leading-relaxed text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+        />
 
-      <div className="mt-2.5 flex justify-end">
-        <button
-          type="button"
-          onClick={copyMessage}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E28338] bg-[#F4A261] px-3.5 py-1.5 text-xs font-bold text-[#111111] hover:bg-[#E28338]"
-        >
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? "Copied" : "Copy Outreach"}
-        </button>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-500">
+            {isEdited
+              ? "Customized locally for copying (regenerate or reset anytime)."
+              : "Synced automatically with resolved findings and blockers."}
+          </span>
+
+          <div className="flex items-center gap-2">
+            {isEdited && (
+              <button
+                type="button"
+                onClick={() => setDraftMessage(generatedMessage)}
+                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+              >
+                Reset Draft
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!draftMessage.trim()}
+              onClick={() => {
+                void onCopyOutreach(draftMessage, TONE_META[selectedTone].label);
+              }}
+              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              Copy {TONE_META[selectedTone].label} Message
+            </button>
+          </div>
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

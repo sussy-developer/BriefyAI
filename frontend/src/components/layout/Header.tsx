@@ -1,160 +1,195 @@
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  Copy,
-  History,
-  Share2,
-  ShieldCheck,
-} from "lucide-react";
-import { useState } from "react";
-import { DomainArchetype } from "../../types/brief";
+import type { KeyboardEvent } from "react";
+
+import { PROJECT_ARCHETYPES } from "../../types/api";
+import type { DecisionDebtSummary, ProjectArchetype } from "../../types/api";
+
+export type ApiHealthStatus = "checking" | "online" | "offline";
+
+const ARCHETYPE_LABELS: Record<ProjectArchetype, string> = {
+  website: "Website",
+  ecommerce: "E-commerce",
+  app: "Web / Mobile App",
+  redesign: "Redesign / Bug Fix",
+};
 
 interface HeaderProps {
   view: "hub" | "workspace";
+  healthStatus: ApiHealthStatus;
+  onRetryHealth: () => void;
   onBackToHub: () => void;
-  archetype: DomainArchetype;
-  setArchetype: (a: DomainArchetype) => void;
-  decisionHealth: number | null;
-  projectName: string;
-  onRenameProject: (name: string) => void;
-  onCopyBrief: () => void;
-  onToggleHistory: () => void;
-  onShare: () => void;
+  onNewProject: () => void;
+  projectTitle: string;
+  onProjectTitleChange: (title: string) => void;
+  onProjectTitleCommit: (title: string) => void;
+  isSavingTitle: boolean;
+  archetypeOverride: ProjectArchetype | null;
+  detectedArchetype: ProjectArchetype | null;
+  onArchetypeOverrideChange: (archetype: ProjectArchetype | null) => void;
+  decisionDebt: DecisionDebtSummary | null;
 }
-
-const PLAYBOOKS: DomainArchetype[] = [
-  "E-commerce Playbook",
-  "Website / Landing",
-  "Web / Mobile App",
-  "Redesign / Bug Fix",
-];
 
 export function Header({
   view,
+  healthStatus,
+  onRetryHealth,
   onBackToHub,
-  archetype,
-  setArchetype,
-  decisionHealth,
-  projectName,
-  onRenameProject,
-  onCopyBrief,
-  onToggleHistory,
-  onShare,
+  onNewProject,
+  projectTitle,
+  onProjectTitleChange,
+  onProjectTitleCommit,
+  isSavingTitle,
+  archetypeOverride,
+  detectedArchetype,
+  onArchetypeOverrideChange,
+  decisionDebt,
 }: HeaderProps) {
-  const [copied, setCopied] = useState(false);
+  const healthScore =
+    decisionDebt !== null ? Math.max(0, 100 - decisionDebt.score) : null;
 
-  const handleCopy = () => {
-    onCopyBrief();
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.currentTarget.blur();
+    }
   };
 
-  return (
-    <header className="sticky top-0 z-30 border-b border-[#E3D6C3]/75 bg-[#FAF8F5]/75 shadow-[0_8px_30px_rgba(17,17,17,0.04)] backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          {view === "workspace" && (
-            <button
-              type="button"
-              onClick={onBackToHub}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/75 px-2.5 py-1.5 text-xs font-semibold text-[#111111] shadow-xs backdrop-blur-md transition hover:border-[#F4A261] hover:bg-[#FFFDF9]/95"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Projects
-            </button>
-          )}
+  const statusPillClass =
+    healthStatus === "online"
+      ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+      : healthStatus === "offline"
+        ? "bg-rose-50 text-rose-700 ring-rose-200"
+        : "bg-slate-100 text-slate-600 ring-slate-200";
 
-          <div className="flex items-center gap-2 border-r border-[#E3D6C3]/80 pr-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F4A261]/90 text-[#111111] shadow-[0_4px_14px_rgba(226,131,56,0.28)]">
-              <ShieldCheck className="h-4.5 w-4.5" />
-            </div>
-            <span className="text-base font-extrabold tracking-tight text-[#111111]">
+  const statusDotClass =
+    healthStatus === "online"
+      ? "bg-emerald-500"
+      : healthStatus === "offline"
+        ? "bg-rose-500"
+        : "bg-slate-400 animate-pulse";
+
+  const statusText =
+    healthStatus === "online"
+      ? "Local API Online · Private"
+      : healthStatus === "offline"
+        ? "Backend Offline"
+        : "Checking API...";
+
+  const debtPillClass =
+    decisionDebt === null
+      ? ""
+      : decisionDebt.score >= 50
+        ? "bg-rose-50 text-rose-700 ring-rose-200"
+        : decisionDebt.score >= 20
+          ? "bg-amber-50 text-amber-800 ring-amber-200"
+          : "bg-emerald-50 text-emerald-700 ring-emerald-200";
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onBackToHub}
+            className="flex items-center gap-2 rounded-lg text-left focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white shadow-sm">
+              BR
+            </span>
+            <span className="text-base font-semibold tracking-tight text-slate-900">
               BriefReady
             </span>
-          </div>
+          </button>
 
-          {view === "hub" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/20 bg-emerald-50/75 px-3 py-1 text-xs font-semibold text-emerald-950 backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-emerald-600" />
-              Browser-Local · Private
-            </span>
-          ) : (
+          {view === "workspace" && (
             <>
-              <div className="relative">
-                <select
-                  value={archetype}
-                  onChange={(e) =>
-                    setArchetype(e.target.value as DomainArchetype)
-                  }
-                  className="appearance-none rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/75 py-1.5 pl-3 pr-7 text-xs font-semibold text-[#111111] outline-none backdrop-blur-md transition hover:border-[#F4A261]"
-                >
-                  {PLAYBOOKS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#4A433B]" />
+              <span className="text-slate-300">/</span>
+              <button
+                type="button"
+                onClick={onBackToHub}
+                className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                ← Projects
+              </button>
+              <div className="relative flex min-w-0 items-center">
+                <input
+                  type="text"
+                  aria-label="Project brief title"
+                  value={projectTitle}
+                  onChange={(event) => onProjectTitleChange(event.target.value)}
+                  onBlur={() => onProjectTitleCommit(projectTitle)}
+                  onKeyDown={handleTitleKeyDown}
+                  placeholder="Untitled Project Brief"
+                  maxLength={160}
+                  className="w-48 truncate rounded-md border border-transparent bg-slate-50 px-2.5 py-1 text-sm font-medium text-slate-900 transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 sm:w-64"
+                />
+                {isSavingTitle && (
+                  <span className="ml-2 text-xs text-slate-400">Saving…</span>
+                )}
               </div>
-
-              {decisionHealth !== null && (
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#E3D6C3]/85 bg-[#FFFDF9]/75 px-3 py-1 text-xs font-semibold text-[#111111] backdrop-blur-md">
-                  <span className="h-2 w-2 rounded-full bg-[#F4A261]" />
-                  Decision Health {decisionHealth}/100
-                </div>
-              )}
             </>
           )}
         </div>
 
-        {view === "workspace" && (
-          <div className="hidden items-center gap-1.5 rounded-full border border-[#E3D6C3]/65 bg-[#FFFDF9]/60 px-3 py-1 text-xs text-[#6B6257] backdrop-blur-md md:flex">
-            <span>Projects /</span>
-            <input
-              value={projectName}
-              onChange={(e) => onRenameProject(e.target.value)}
-              aria-label="Project name"
-              className="w-44 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 font-semibold text-[#111111] outline-none hover:border-[#E3D6C3] focus:border-[#F4A261] focus:bg-[#FFFDF9]/90"
-            />
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {view === "workspace" && (
             <>
-              <button
-                type="button"
-                onClick={onShare}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/75 px-3 py-1.5 text-xs font-semibold text-[#111111] backdrop-blur-md transition hover:border-[#F4A261] hover:bg-[#FFFDF9]/95"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                Share
-              </button>
+              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <span className="hidden sm:inline">Playbook:</span>
+                <select
+                  aria-label="Project archetype playbook"
+                  value={archetypeOverride ?? "auto"}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    onArchetypeOverrideChange(
+                      value === "auto" ? null : (value as ProjectArchetype),
+                    );
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 shadow-xs focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                >
+                  <option value="auto">
+                    {detectedArchetype
+                      ? `Auto (${ARCHETYPE_LABELS[detectedArchetype]})`
+                      : "Auto-detect"}
+                  </option>
+                  {PROJECT_ARCHETYPES.map((arch) => (
+                    <option key={arch} value={arch}>
+                      {ARCHETYPE_LABELS[arch]}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-              <button
-                type="button"
-                onClick={onToggleHistory}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/75 px-3 py-1.5 text-xs font-semibold text-[#111111] backdrop-blur-md transition hover:border-[#F4A261] hover:bg-[#FFFDF9]/95"
-              >
-                <History className="h-3.5 w-3.5" />
-                View History
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E28338]/80 bg-[#F4A261]/95 px-3.5 py-1.5 text-xs font-bold text-[#111111] shadow-[0_6px_18px_rgba(226,131,56,0.25)] transition hover:bg-[#E28338]"
-              >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                {copied ? "Copied" : "Copy Brief"}
-              </button>
+              {decisionDebt !== null && healthScore !== null && (
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${debtPillClass}`}
+                  title={`Decision Debt: ${decisionDebt.score}/100 (${decisionDebt.blocker_count} blockers). Higher health means fewer unresolved blockers.`}
+                >
+                  <span>Debt {decisionDebt.score}/100</span>
+                  <span className="opacity-50">·</span>
+                  <span>Health {healthScore}/100</span>
+                </div>
+              )}
             </>
           )}
+
+          {view === "hub" && (
+            <button
+              type="button"
+              onClick={onNewProject}
+              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            >
+              + New Scope Audit
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onRetryHealth}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition hover:opacity-85 ${statusPillClass}`}
+            title="Click to re-check FastAPI backend health"
+          >
+            <span className={`h-2 w-2 rounded-full ${statusDotClass}`} />
+            <span>{statusText}</span>
+          </button>
         </div>
       </div>
     </header>
