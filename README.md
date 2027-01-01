@@ -18,6 +18,7 @@
 
 <h3>
   <strong>No Login. No API Tax. Zero Hallucinations.</strong>
+  <strong>Link : </strong> <a href="https://briefy-ai-nine.vercel.app/">https://briefy-ai-nine.vercel.app//</a>
 </h3>
 
 <p>
