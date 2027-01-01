@@ -35,7 +35,7 @@ Decision Debt is a heuristic `0–100` risk score (`0` = ready to quote, `100` =
 
 ## Project Structure
 
-* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), 11-module NLP/verification engine (`app/engine/`), benchmark runner (`scripts/run_benchmark.py`), and 215 unit/integration tests (`tests/`).
+* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), 11-module NLP/verification engine (`app/engine/`), benchmark and demo-DB scripts (`scripts/run_benchmark.py`, `scripts/reset_demo_db.py`), and 217 unit/integration tests (`tests/`).
 * `frontend/` — React + TypeScript + Vite + Tailwind CSS workspace (`src/features/`, `src/lib/briefApi.ts`, `src/types/api.ts`) proxying `/api` to `http://127.0.0.1:8000`.
 
 ## Quick Start
@@ -60,6 +60,13 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Open `http://127.0.0.1:5173`. The header status pill will turn **Local API Online · Private**.
 
+### 3. Reset or Seed Demo Database (Optional)
+```bash
+cd backend
+./.venv/bin/python scripts/reset_demo_db.py --seed   # Pre-populate 5 demo briefs (all 4 archetypes)
+./.venv/bin/python scripts/reset_demo_db.py --empty  # Start with a clean empty SQLite database
+```
+
 ## API Endpoints
 
 | Method | Endpoint | Purpose |
@@ -75,7 +82,7 @@ Open `http://127.0.0.1:5173`. The header status pill will turn **Local API Onlin
 ## Verification & Benchmark Commands
 
 ```bash
-# Backend lint, benchmark regression & tests (215 tests)
+# Backend lint, benchmark regression & tests (217 tests)
 cd backend
 ./.venv/bin/ruff check app tests scripts
 ./.venv/bin/pytest -v
