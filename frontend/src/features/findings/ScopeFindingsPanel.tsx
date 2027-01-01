@@ -22,6 +22,36 @@ interface ScopeFindingsPanelProps {
   onSelectSpan: (span?: SourceSpan) => void;
   setBrief: (b: BriefDraft) => void;
   onPickQuestionOption: (questionId: string, option: string) => void;
+  onNotify?: (msg: string) => void;
+}
+
+async function copyToClipboardSafe(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 export function ScopeFindingsPanel({
@@ -35,6 +65,7 @@ export function ScopeFindingsPanel({
   onSelectSpan,
   setBrief,
   onPickQuestionOption,
+  onNotify,
 }: ScopeFindingsPanelProps) {
   const [tone, setTone] = useState<OutreachTone>("WhatsApp");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -42,20 +73,29 @@ export function ScopeFindingsPanel({
   const blockersCount = findings.filter((f) => f.status === "Not specified").length;
   const unclearCount = findings.filter((f) => f.status === "Unclear").length;
 
-  const copyText = (key: string, text: string) => {
-    navigator.clipboard.writeText(text);
+  const copyText = async (key: string, text: string, label = "Copied") => {
+    const ok = await copyToClipboardSafe(text);
     setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1500);
+    onNotify?.(ok ? label : "Copy failed — select text manually");
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  };
+
+  const buildClarificationText = (c: ScopeConflict) => {
+    const base = (c.clarification || "").trim();
+    if (base) return base;
+    return `Earlier (${c.earlierTime}): "${c.earlierQuote}" vs Later (${c.laterTime}): "${c.laterQuote}". Please confirm which direction to follow.`;
   };
 
   const statusBadge = (status: ScopeFinding["status"]) => {
     if (status === "Confirmed") {
-      return "bg-emerald-50 text-emerald-950 border-emerald-700/20";
+      return "bg-emerald-50/85 text-emerald-950 border-emerald-700/20";
     }
     if (status === "Unclear") {
-      return "bg-[#FFF1E2] text-[#7C2D12] border-[#E28338]/45";
+      return "bg-[#FFF1E2]/90 text-[#7C2D12] border-[#E28338]/45";
     }
-    return "bg-[#F3ECE1] text-[#3B342D] border-[#D5C3AA]";
+    return "bg-[#F3ECE1]/85 text-[#3B342D] border-[#D5C3AA]";
   };
 
   const mcqLines = questions
@@ -96,9 +136,9 @@ export function ScopeFindingsPanel({
   };
 
   return (
-    <section className="flex h-full flex-col justify-between rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-sm">
+    <section className="flex h-full flex-col justify-between rounded-3xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/72 p-4 shadow-[0_14px_40px_rgba(17,17,17,0.06)] backdrop-blur-xl">
       <div>
-        <div className="mb-4 flex flex-wrap items-center gap-5 border-b border-[#E3D6C3]">
+        <div className="mb-4 flex flex-wrap items-center gap-5 border-b border-[#E3D6C3]/75">
           {(
             [
               ["firewall", "Assumption Firewall"],
@@ -124,7 +164,7 @@ export function ScopeFindingsPanel({
 
         {activeTab === "firewall" && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-4">
+            <div className="rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-4 backdrop-blur-md">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-medium text-[#6B6257]">
@@ -135,18 +175,18 @@ export function ScopeFindingsPanel({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                  <span className="rounded-full border border-[#E3D6C3] bg-[#F3ECE1] px-2.5 py-0.5 text-[#111111]">
+                  <span className="rounded-full border border-[#E3D6C3] bg-[#F3ECE1]/85 px-2.5 py-0.5 text-[#111111]">
                     {blockersCount} Blockers
                   </span>
-                  <span className="rounded-full border border-[#E28338]/40 bg-[#FFF1E2] px-2.5 py-0.5 text-[#7C2D12]">
+                  <span className="rounded-full border border-[#E28338]/40 bg-[#FFF1E2]/85 px-2.5 py-0.5 text-[#7C2D12]">
                     {unclearCount} Unclear
                   </span>
-                  <span className="rounded-full border border-red-700/20 bg-[#FDECEC] px-2.5 py-0.5 text-[#7F1D1D]">
+                  <span className="rounded-full border border-red-700/20 bg-[#FDECEC]/85 px-2.5 py-0.5 text-[#7F1D1D]">
                     {conflicts.length} Conflict
                   </span>
                 </div>
               </div>
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E3D6C3]">
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E3D6C3]/80">
                 <div
                   className="h-full rounded-full bg-[#F4A261] transition-all"
                   style={{ width: `${decisionHealth ?? 0}%` }}
@@ -155,20 +195,20 @@ export function ScopeFindingsPanel({
             </div>
 
             {findings.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
                 Paste a client request on the left and click <strong>Analyze</strong>.
               </div>
             ) : (
-              <div className="divide-y divide-[#E3D6C3] rounded-xl border border-[#E3D6C3] bg-[#FFFDF9]">
+              <div className="divide-y divide-[#E3D6C3]/70 overflow-hidden rounded-2xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/75 backdrop-blur-md">
                 {findings.map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => onSelectSpan(f.span)}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-[#FAF8F5]"
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-[#FAF8F5]/90"
                   >
                     <span
-                      className={`mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadge(
+                      className={`mt-0.5 shrink-0 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${statusBadge(
                         f.status
                       )}`}
                     >
@@ -188,13 +228,13 @@ export function ScopeFindingsPanel({
             )}
 
             {conflicts.length > 0 && (
-              <div className="rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4">
+              <div className="rounded-2xl border border-[#E28338]/55 bg-[#FFF1E2]/65 p-4 backdrop-blur-md">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[#111111]">
                       Potential Requirement Conflict
                     </span>
-                    <span className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
+                    <span className="rounded-full bg-[#FDECEC]/90 px-2 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
                       Review needed
                     </span>
                   </div>
@@ -206,45 +246,56 @@ export function ScopeFindingsPanel({
                     Open Conflicts Tab
                   </button>
                 </div>
-                {conflicts.map((c) => (
-                  <div key={c.id}>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Earlier Statement ({c.earlierTime})
-                        </p>
-                        <p className="mt-1 text-xs font-medium text-[#111111]">
-                          “{c.earlierQuote}”
-                        </p>
+                {conflicts.map((c) => {
+                  const key = `firewall-conflict-${c.id}`;
+                  const isCopied =
+                    copiedKey === key || copiedKey === `conflict-${c.id}`;
+                  return (
+                    <div key={c.id}>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3 backdrop-blur-md">
+                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                            Earlier Statement ({c.earlierTime})
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-[#111111]">
+                            “{c.earlierQuote}”
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3 backdrop-blur-md">
+                          <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                            Later Statement ({c.laterTime})
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-[#111111]">
+                            “{c.laterQuote}”
+                          </p>
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                          Later Statement ({c.laterTime})
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs italic text-[#3B342D]">
+                          “{buildClarificationText(c)}”
                         </p>
-                        <p className="mt-1 text-xs font-medium text-[#111111]">
-                          “{c.laterQuote}”
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyText(
+                              key,
+                              buildClarificationText(c),
+                              "Clarification copied"
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-semibold text-[#111111] backdrop-blur-md hover:border-[#F4A261]"
+                        >
+                          {isCopied ? (
+                            <Check className="h-3 w-3 text-emerald-700" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {isCopied ? "Copied Clarification" : "Copy Clarification"}
+                        </button>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs italic text-[#3B342D]">
-                        “{c.clarification}”
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => copyText(c.id, c.clarification)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
-                      >
-                        {copiedKey === c.id ? (
-                          <Check className="h-3 w-3" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        Copy Clarification
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -253,51 +304,66 @@ export function ScopeFindingsPanel({
         {activeTab === "conflicts" && (
           <div className="space-y-3">
             {conflicts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
                 No requirement conflicts detected in this thread.
               </div>
             ) : (
-              conflicts.map((c) => (
-                <div
-                  key={c.id}
-                  className="space-y-3 rounded-xl border border-[#E28338]/50 bg-[#FFF1E2]/45 p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold text-[#111111]">{c.title}</p>
-                    <span className="rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
-                      Review needed
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                        Earlier ({c.earlierTime})
-                      </p>
-                      <p className="mt-1 text-xs font-semibold text-[#111111]">
-                        “{c.earlierQuote}”
-                      </p>
+              conflicts.map((c) => {
+                const key = `conflict-${c.id}`;
+                const isCopied =
+                  copiedKey === key || copiedKey === `firewall-conflict-${c.id}`;
+                const clarificationText = buildClarificationText(c);
+                return (
+                  <div
+                    key={c.id}
+                    className="space-y-3 rounded-2xl border border-[#E28338]/55 bg-[#FFF1E2]/65 p-4 backdrop-blur-md"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold text-[#111111]">{c.title}</p>
+                      <span className="rounded-full bg-[#FDECEC]/90 px-2.5 py-0.5 text-[10px] font-bold text-[#7F1D1D]">
+                        Review needed
+                      </span>
                     </div>
-                    <div className="rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] p-3">
-                      <p className="text-[10px] font-bold uppercase text-[#6B6257]">
-                        Later ({c.laterTime})
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3">
+                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                          Earlier ({c.earlierTime})
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#111111]">
+                          “{c.earlierQuote}”
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/85 p-3">
+                        <p className="text-[10px] font-bold uppercase text-[#6B6257]">
+                          Later ({c.laterTime})
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#111111]">
+                          “{c.laterQuote}”
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs italic text-[#111111]">
+                        {clarificationText}
                       </p>
-                      <p className="mt-1 text-xs font-semibold text-[#111111]">
-                        “{c.laterQuote}”
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText(key, clarificationText, "Clarification copied")
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#E28338]/80 bg-[#F4A261]/95 px-3 py-1 text-[11px] font-bold text-[#111111] hover:bg-[#E28338]"
+                      >
+                        {isCopied ? (
+                          <Check className="h-3 w-3" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        {isCopied ? "Copied Clarification" : "Copy Clarification"}
+                      </button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs italic text-[#111111]">{c.clarification}</p>
-                    <button
-                      type="button"
-                      onClick={() => copyText(c.id, c.clarification)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#F4A261] px-3 py-1 text-[11px] font-bold text-[#111111]"
-                    >
-                      <Copy className="h-3 w-3" /> Copy Clarification
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -305,7 +371,7 @@ export function ScopeFindingsPanel({
         {activeTab === "brief" && (
           <div className="space-y-3">
             {!brief ? (
-              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
                 Run Analyze first to generate the editable Draft Brief.
               </div>
             ) : (
@@ -318,14 +384,14 @@ export function ScopeFindingsPanel({
                     <button
                       type="button"
                       onClick={downloadBriefMd}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/80 px-2.5 py-1 text-xs font-semibold backdrop-blur-md"
                     >
                       <Download className="h-3.5 w-3.5" /> Export MD
                     </button>
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#F4A261] px-2.5 py-1 text-xs font-bold text-[#111111]"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#F4A261]/95 px-2.5 py-1 text-xs font-bold text-[#111111]"
                     >
                       <Printer className="h-3.5 w-3.5" /> Print PDF
                     </button>
@@ -335,31 +401,31 @@ export function ScopeFindingsPanel({
                   <input
                     value={brief.budget}
                     onChange={(e) => setBrief({ ...brief, budget: e.target.value })}
-                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
                   />
                   <input
                     value={brief.timeline}
                     onChange={(e) => setBrief({ ...brief, timeline: e.target.value })}
-                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
                   />
                   <input
                     value={brief.hostingOwner}
                     onChange={(e) =>
                       setBrief({ ...brief, hostingOwner: e.target.value })
                     }
-                    className="rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#111111]"
+                    className="rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md"
                   />
                 </div>
                 <textarea
                   value={brief.summary}
                   onChange={(e) => setBrief({ ...brief, summary: e.target.value })}
-                  className="h-24 w-full rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs text-[#111111]"
+                  className="h-24 w-full rounded-xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/75 p-3 text-xs text-[#111111] backdrop-blur-md"
                 />
                 <div className="space-y-1.5">
                   {brief.deliverables.map((d) => (
                     <label
                       key={d.id}
-                      className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111111]"
+                      className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 px-3 py-2 text-xs text-[#111111] backdrop-blur-md"
                     >
                       <span className="flex items-center gap-2">
                         <input
@@ -379,7 +445,7 @@ export function ScopeFindingsPanel({
                           {d.text}
                         </span>
                       </span>
-                      <span className="rounded bg-[#F3ECE1] px-2 py-0.5 text-[10px] font-semibold">
+                      <span className="rounded bg-[#F3ECE1]/90 px-2 py-0.5 text-[10px] font-semibold">
                         {d.owner}
                       </span>
                     </label>
@@ -393,7 +459,7 @@ export function ScopeFindingsPanel({
         {activeTab === "questions" && (
           <div className="space-y-3">
             {questions.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5] p-6 text-center text-xs text-[#6B6257]">
+              <div className="rounded-2xl border border-dashed border-[#D5C3AA] bg-[#FAF8F5]/65 p-6 text-center text-xs text-[#6B6257] backdrop-blur-md">
                 Run Analyze first to generate Client MCQ Questions.
               </div>
             ) : (
@@ -401,7 +467,7 @@ export function ScopeFindingsPanel({
                 {questions.map((q) => (
                   <div
                     key={q.id}
-                    className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3"
+                    className="rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-3 backdrop-blur-md"
                   >
                     <p className="text-xs font-bold text-[#111111]">{q.question}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -410,10 +476,10 @@ export function ScopeFindingsPanel({
                           key={opt}
                           type="button"
                           onClick={() => onPickQuestionOption(q.id, opt)}
-                          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                             q.selected === opt
                               ? "border-[#E28338] bg-[#F4A261] text-[#111111]"
-                              : "border-[#E3D6C3] bg-[#FFFDF9] text-[#111111]"
+                              : "border-[#E3D6C3] bg-[#FFFDF9]/85 text-[#111111]"
                           }`}
                         >
                           {opt}
@@ -422,7 +488,7 @@ export function ScopeFindingsPanel({
                     </div>
                   </div>
                 ))}
-                <pre className="whitespace-pre-wrap rounded-xl border border-[#E3D6C3] bg-[#F3ECE1]/70 p-3 font-sans text-xs text-[#111111]">
+                <pre className="whitespace-pre-wrap rounded-2xl border border-[#E3D6C3]/80 bg-[#F3ECE1]/75 p-3 font-sans text-xs text-[#111111] backdrop-blur-md">
                   {formattedOutreach}
                 </pre>
               </>
@@ -432,7 +498,7 @@ export function ScopeFindingsPanel({
       </div>
 
       {questions.length > 0 && (
-        <div className="mt-4 rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3">
+        <div className="mt-4 rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/75 p-3 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#111111]">
               Client MCQ Questions (Draft)
@@ -443,10 +509,10 @@ export function ScopeFindingsPanel({
                   key={t}
                   type="button"
                   onClick={() => setTone(t)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     tone === t
                       ? "bg-[#F4A261] text-[#111111]"
-                      : "border border-[#E3D6C3] bg-[#FFFDF9] text-[#5A5248]"
+                      : "border border-[#E3D6C3] bg-[#FFFDF9]/80 text-[#5A5248]"
                   }`}
                 >
                   {t}
@@ -454,15 +520,15 @@ export function ScopeFindingsPanel({
               ))}
               <button
                 type="button"
-                onClick={() => copyText("mcq", formattedOutreach)}
-                className="inline-flex items-center gap-1 rounded-md border border-[#E3D6C3] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
+                onClick={() => copyText("mcq", formattedOutreach, "MCQ copied")}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9]/85 px-2.5 py-1 text-[11px] font-semibold text-[#111111] hover:border-[#F4A261]"
               >
                 {copiedKey === "mcq" ? (
-                  <Check className="h-3 w-3" />
+                  <Check className="h-3 w-3 text-emerald-700" />
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}
-                Copy
+                {copiedKey === "mcq" ? "Copied" : "Copy"}
               </button>
             </div>
           </div>

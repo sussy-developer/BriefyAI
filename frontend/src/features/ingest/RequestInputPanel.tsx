@@ -125,7 +125,7 @@ export function RequestInputPanel({
   };
 
   return (
-    <section className="flex h-full flex-col justify-between rounded-2xl border border-[#E3D6C3] bg-[#FFFDF9] p-4 shadow-sm">
+    <section className="flex h-full flex-col justify-between rounded-3xl border border-[#E3D6C3]/80 bg-[#FFFDF9]/72 p-4 shadow-[0_14px_40px_rgba(17,17,17,0.06)] backdrop-blur-xl">
       <div>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-2.5">
@@ -141,23 +141,23 @@ export function RequestInputPanel({
             type="button"
             onClick={onAnalyze}
             disabled={loading || !rawText.trim()}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E28338] bg-[#F4A261] px-3 py-1 text-xs font-bold text-[#111111] transition hover:bg-[#E28338] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E28338]/80 bg-[#F4A261]/95 px-3 py-1.5 text-xs font-bold text-[#111111] shadow-[0_4px_14px_rgba(226,131,56,0.22)] transition hover:bg-[#E28338] disabled:opacity-50"
           >
             {loading ? "Verifying..." : "Analyze"}
             <ArrowUpRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3D6C3] pb-3">
-          <div className="flex items-center gap-1 rounded-lg bg-[#F3ECE1] p-0.5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3D6C3]/75 pb-3">
+          <div className="flex items-center gap-1 rounded-xl border border-[#E3D6C3]/60 bg-[#F3ECE1]/70 p-0.5 backdrop-blur-md">
             {MODES.map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setInputMode(m)}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                   inputMode === m
-                    ? "bg-[#FFFDF9] text-[#111111] shadow-sm"
+                    ? "bg-[#FFFDF9]/95 text-[#111111] shadow-xs"
                     : "text-[#5A5248] hover:text-[#111111]"
                 }`}
               >
@@ -187,15 +187,15 @@ export function RequestInputPanel({
         </div>
 
         {inputMode === "Voice Note" && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] px-3 py-2.5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E3D6C3]/80 bg-[#FAF8F5]/70 px-3 py-2.5 backdrop-blur-md">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={toggleRecording}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   recording
                     ? "bg-[#111111] text-[#FAF8F5]"
-                    : "bg-[#F4A261] text-[#111111]"
+                    : "bg-[#F4A261]/95 text-[#111111]"
                 }`}
               >
                 {recording ? (
@@ -212,7 +212,7 @@ export function RequestInputPanel({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3D6C3] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3D6C3]/85 bg-[#FFFDF9]/80 px-3 py-1.5 text-xs font-semibold text-[#111111] hover:border-[#F4A261]"
               >
                 <Upload className="h-3.5 w-3.5" /> Upload Audio
               </button>
@@ -243,10 +243,10 @@ export function RequestInputPanel({
             inputMode === "Voice Note"
               ? "Record with mic above or paste unpunctuated voice-note transcript..."
               : inputMode === "WhatsApp Thread"
-              ? "Paste WhatsApp export with timestamps (e.g. Rohan · 11:18: ...)"
+              ? "Paste WhatsApp export with timestamps (e.g. [11:18] Client: ...)"
               : "Paste raw client email or scope message..."
           }
-          className="mb-4 h-32 w-full resize-none rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#111111] placeholder-[#8C8073] outline-none focus:border-[#E28338]"
+          className="mb-4 h-32 w-full resize-none rounded-2xl border border-[#E3D6C3]/85 bg-[#FAF8F5]/72 p-3 text-xs leading-relaxed text-[#111111] placeholder-[#8C8073] outline-none backdrop-blur-md focus:border-[#E28338] focus:bg-[#FFFDF9]/90"
         />
 
         {messages.length > 0 && (
@@ -254,7 +254,7 @@ export function RequestInputPanel({
             {messages.map((m) => (
               <div
                 key={m.id}
-                className="rounded-xl border border-[#E3D6C3] bg-[#FAF8F5] px-3.5 py-2.5"
+                className="rounded-2xl border border-[#E3D6C3]/75 bg-[#FAF8F5]/75 px-3.5 py-2.5 backdrop-blur-md"
               >
                 <div className="mb-0.5 text-[11px] font-medium text-[#6B6257]">
                   {m.sender} · {m.timestamp}
@@ -269,7 +269,7 @@ export function RequestInputPanel({
       </div>
 
       {flaggedShorthand.length > 0 && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E28338]/45 bg-[#FFF1E2] px-3 py-2 text-xs font-semibold text-[#111111]">
+        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-[#E28338]/55 bg-[#FFF1E2]/80 px-3 py-2 text-xs font-semibold text-[#111111] backdrop-blur-md">
           <AlertTriangle className="h-4 w-4 shrink-0 text-[#E28338]" />
           <span>Shorthand Flagged: {flaggedShorthand.join(" · ")}</span>
         </div>
