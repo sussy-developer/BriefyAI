@@ -7,6 +7,8 @@ CONFLICT_PENALTY = 12
 CRITICAL_MISSING_PENALTY = 10
 UNCLEAR_PENALTY = 6
 MINOR_MISSING_PENALTY = 4
+SOFT_CAP_START = 80
+SOFT_CAP_HALF_LIFE = 40
 MAX_SCORE = 100
 MAX_TOP_RISKS = 5
 
@@ -38,6 +40,16 @@ def _format_risk_label(prefix: str, finding: FindingItem) -> str:
     return f"{prefix}: {summary}"
 
 
+def _scale_raw_score(raw_score: int) -> int:
+    """Keep scores linear up to 80 and compress high debt smoothly into 81..100."""
+    if raw_score <= SOFT_CAP_START:
+        return max(0, raw_score)
+    excess = raw_score - SOFT_CAP_START
+    headroom = MAX_SCORE - SOFT_CAP_START
+    compressed = round(headroom * excess / (excess + SOFT_CAP_HALF_LIFE))
+    return min(MAX_SCORE, SOFT_CAP_START + compressed)
+
+
 def score_decision_debt(findings: list[FindingItem]) -> DecisionDebtSummary:
     """Compute Decision Debt risk score and top blocker risks before quoting.
 
@@ -48,6 +60,9 @@ def score_decision_debt(findings: list[FindingItem]) -> DecisionDebtSummary:
     - Non-conflict unclear/ambiguous finding: +6 pts.
     - Secondary missing domain detail: +4 pts.
     - Confirmed finding (including confirmed exclusions): 0 pts.
+    - Totals up to 80 are exact linear sums; totals above 80 compress smoothly
+      into 81..100 via `80 + round(20 * excess / (excess + 40))` so resolving a
+      blocker on a high-debt request still produces a visible score drop.
 
     Owner: Track 2 — Parnavo Goswami.
     """
@@ -91,7 +106,7 @@ def score_decision_debt(findings: list[FindingItem]) -> DecisionDebtSummary:
             break
 
     return DecisionDebtSummary(
-        score=min(MAX_SCORE, raw_score),
+        score=_scale_raw_score(raw_score),
         blocker_count=blocker_count,
         top_risks=top_risks,
     )

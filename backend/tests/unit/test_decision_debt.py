@@ -172,8 +172,8 @@ def test_conflict_with_unclear_status_is_not_double_counted() -> None:
     assert summary.blocker_count == 1
 
 
-def test_score_caps_at_100_and_preserves_full_blocker_count() -> None:
-    findings = [
+def test_high_debt_compresses_smoothly_without_freezing_and_caps_at_100() -> None:
+    twelve_blockers = [
         _item(
             f"gap-deadline-{i}",
             "timeline",
@@ -182,12 +182,28 @@ def test_score_caps_at_100_and_preserves_full_blocker_count() -> None:
         )
         for i in range(12)
     ]
+    eleven_blockers = twelve_blockers[:-1]
+    extreme_blockers = [
+        _item(
+            f"gap-deadline-{i}",
+            "timeline",
+            f"Critical blocker {i}",
+            status=ScopeStatus.MISSING,
+        )
+        for i in range(200)
+    ]
 
-    summary = score_decision_debt(findings)
+    summary_12 = score_decision_debt(twelve_blockers)
+    summary_11 = score_decision_debt(eleven_blockers)
+    summary_extreme = score_decision_debt(extreme_blockers)
 
-    assert summary.score == 100
-    assert summary.blocker_count == 12
-    assert len(summary.top_risks) == MAX_TOP_RISKS
+    assert summary_12.score == 90
+    assert summary_11.score == 89
+    assert summary_11.score < summary_12.score
+    assert summary_12.blocker_count == 12
+    assert len(summary_12.top_risks) == MAX_TOP_RISKS
+    assert summary_extreme.score == 100
+    assert summary_extreme.blocker_count == 200
 
 
 def test_top_risks_prioritized_by_severity_capped_at_five_and_deduplicated() -> None:

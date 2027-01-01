@@ -253,3 +253,28 @@ def test_export_brief_returns_404_for_unknown_project(client: TestClient) -> Non
     )
     assert resp.status_code == 404
     assert resp.json() == {"detail": "Project not found"}
+
+
+def test_patch_item_on_high_debt_hinglish_conflict_visibly_lowers_score(
+    client: TestClient,
+) -> None:
+    raw = (
+        "[11:18, 29/12] Rohan: Keep the online store minimal, no animations.\n"
+        "[11:19, 29/12] Rohan: Actually, add smooth animations.\n"
+        "[11:20, 29/12] Rohan: urgent hai plz asap, budget tight ache."
+    )
+    created = _create_project(client, raw, project_name="Hinglish High Debt")
+    conflict_item = next(
+        item for item in created.brief.unclear_items if item.is_conflict
+    )
+
+    patch_resp = client.patch(
+        f"/api/projects/{created.project_id}/items/{conflict_item.id}",
+        json={"status": ScopeStatus.CONFIRMED.value},
+    )
+
+    assert patch_resp.status_code == 200
+    updated = AnalyzeResponse.model_validate(patch_resp.json())
+    assert 80 < created.decision_debt.score < 100
+    assert updated.decision_debt.score < created.decision_debt.score
+    assert updated.decision_debt.blocker_count == created.decision_debt.blocker_count - 1
