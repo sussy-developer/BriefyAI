@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" role="img" aria-label="BriefReady Deterministic Verification Pipeline">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=Newsreader:opsz,wght@6..72,600&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap');
+      .font-display { font-family: 'Newsreader', Georgia, serif; }
+      .font-sans { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+      .font-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="220" rx="16" fill="#F5F7FB" />
+
+  <!-- Step 01 -->
+  <g transform="translate(18, 22)">
+    <rect x="4" y="4" width="262" height="172" rx="14" fill="#141418" />
+    <rect x="0" y="0" width="262" height="172" rx="14" fill="#F2F7FF" stroke="#141418" stroke-width="2" />
+    <rect x="16" y="16" width="44" height="22" rx="7" fill="#DCE8FF" stroke="#141418" stroke-width="1.5" />
+    <text x="29" y="31" class="font-mono" font-size="11.5" font-weight="600" fill="#141418">01</text>
+    <text x="72" y="31" class="font-mono" font-size="11" font-weight="600" fill="#434956">INGEST + STT</text>
+    <text x="16" y="68" class="font-display" font-size="22" font-weight="600" fill="#141418">Clean &amp; Transcribe</text>
+    <text x="16" y="96" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">WhatsApp threads, emails,</text>
+    <text x="16" y="114" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">and FFmpeg + faster-whisper</text>
+    <text x="16" y="132" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">voice-note segmentation.</text>
+    <text x="16" y="156" class="font-mono" font-size="10.5" font-weight="600" fill="#4C8BF5">clean_thread()</text>
+  </g>
+
+  <!-- Arrow 1 -->
+  <path d="M292 108 L314 108 M307 101 L315 108 L307 115" fill="none" stroke="#141418" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Step 02 -->
+  <g transform="translate(324, 22)">
+    <rect x="4" y="4" width="262" height="172" rx="14" fill="#141418" />
+    <rect x="0" y="0" width="262" height="172" rx="14" fill="#F5F2FF" stroke="#141418" stroke-width="2" />
+    <rect x="16" y="16" width="44" height="22" rx="7" fill="#EAE4FF" stroke="#141418" stroke-width="1.5" />
+    <text x="29" y="31" class="font-mono" font-size="11.5" font-weight="600" fill="#3F2B96">02</text>
+    <text x="72" y="31" class="font-mono" font-size="11" font-weight="600" fill="#434956">NLP + SHORTHAND</text>
+    <text x="16" y="68" class="font-display" font-size="22" font-weight="600" fill="#141418">Extract &amp; Negate</text>
+    <text x="16" y="96" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">spaCy dependencies, Hinglish</text>
+    <text x="16" y="114" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">packs, explicit exclusions,</text>
+    <text x="16" y="132" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">and hedged clause scoping.</text>
+    <text x="16" y="156" class="font-mono" font-size="10.5" font-weight="600" fill="#6E56CF">extract_candidates()</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <path d="M598 108 L620 108 M613 101 L621 108 L613 115" fill="none" stroke="#141418" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Step 03 -->
+  <g transform="translate(630, 22)">
+    <rect x="4" y="4" width="262" height="172" rx="14" fill="#141418" />
+    <rect x="0" y="0" width="262" height="172" rx="14" fill="#FFF9EE" stroke="#141418" stroke-width="2" />
+    <rect x="16" y="16" width="44" height="22" rx="7" fill="#FCEFDC" stroke="#141418" stroke-width="1.5" />
+    <text x="29" y="31" class="font-mono" font-size="11.5" font-weight="600" fill="#141418">03</text>
+    <text x="72" y="31" class="font-mono" font-size="11" font-weight="600" fill="#434956">PROVENANCE GATE</text>
+    <text x="16" y="68" class="font-display" font-size="22" font-weight="600" fill="#141418">Quote-or-Block</text>
+    <text x="16" y="96" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">Every finding anchors to an</text>
+    <text x="16" y="114" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">exact [start, end) verbatim</text>
+    <text x="16" y="132" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">quote—or gets blocked.</text>
+    <text x="16" y="156" class="font-mono" font-size="10.5" font-weight="600" fill="#D97706">verify_candidates()</text>
+  </g>
+
+  <!-- Arrow 3 -->
+  <path d="M904 108 L926 108 M919 101 L927 108 L919 115" fill="none" stroke="#141418" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Step 04 -->
+  <g transform="translate(936, 22)">
+    <rect x="4" y="4" width="246" height="172" rx="14" fill="#141418" />
+    <rect x="0" y="0" width="246" height="172" rx="14" fill="#ECFDF5" stroke="#141418" stroke-width="2" />
+    <rect x="16" y="16" width="44" height="22" rx="7" fill="#D1FAE5" stroke="#141418" stroke-width="1.5" />
+    <text x="29" y="31" class="font-mono" font-size="11.5" font-weight="600" fill="#065F46">04</text>
+    <text x="72" y="31" class="font-mono" font-size="11" font-weight="600" fill="#434956">RISK + BRIEF</text>
+    <text x="16" y="68" class="font-display" font-size="22" font-weight="600" fill="#141418">Debt &amp; Outreach</text>
+    <text x="16" y="96" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">Playbooks, conflict flags,</text>
+    <text x="16" y="114" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">0–100 Decision Debt, and</text>
+    <text x="16" y="132" class="font-sans" font-size="12.5" font-weight="500" fill="#434956">TBC-guarded deliverables.</text>
+    <text x="16" y="156" class="font-mono" font-size="10.5" font-weight="600" fill="#059669">build_brief()</text>
+  </g>
+</svg>
