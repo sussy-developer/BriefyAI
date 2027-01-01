@@ -1,6 +1,12 @@
 from pydantic import BaseModel, Field
 
-from app.schemas.common import OutreachTone, ProjectArchetype, ScopeStatus, TextSpan
+from app.schemas.common import (
+    ExportFormat,
+    OutreachTone,
+    ProjectArchetype,
+    ScopeStatus,
+    TextSpan,
+)
 
 
 class FindingItem(BaseModel):
@@ -53,3 +59,13 @@ class AnalyzeResponse(BaseModel):
     decision_debt: DecisionDebtSummary
     questions: list[BlockerQuestion] = Field(default_factory=list)
     outreach_by_tone: dict[OutreachTone, str] = Field(default_factory=dict)
+
+
+class ExportResponse(BaseModel):
+    """Formatted brief export payload ready to copy or download."""
+
+    project_id: str
+    format: ExportFormat
+    tone: OutreachTone
+    filename: str
+    content: str
