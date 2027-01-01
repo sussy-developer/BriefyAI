@@ -279,3 +279,64 @@ def test_get_project_returns_404_for_unknown_id(
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Project not found"}
+
+
+def test_analyze_live_pipeline_persists_and_retrieves_round_trip(
+    isolated_env: tuple[TestClient, Path],
+) -> None:
+    client, _ = isolated_env
+    raw = "  Build an ecommerce website with Razorpay in two weeks.  "
+
+    create_resp = client.post(
+        "/api/projects/analyze",
+        json={"raw_text": raw, "project_name": "Live Pipeline Store"},
+    )
+
+    assert create_resp.status_code == 201
+    created = AnalyzeResponse.model_validate(create_resp.json())
+    assert created.raw_text == raw
+    assert created.archetype == ProjectArchetype.ECOMMERCE
+    assert created.brief.title == "Live Pipeline Store"
+    assert created.brief.confirmed_items
+    assert created.brief.missing_items
+
+    get_resp = client.get(f"/api/projects/{created.project_id}")
+    assert get_resp.status_code == 200
+    retrieved = AnalyzeResponse.model_validate(get_resp.json())
+    assert retrieved == created
+
+    list_resp = client.get("/api/projects")
+    assert list_resp.status_code == 200
+    items = list_resp.json()
+    assert len(items) == 1
+    assert items[0]["id"] == created.project_id
+    assert items[0]["archetype"] == ProjectArchetype.ECOMMERCE.value
+    assert items[0]["decision_debt_score"] == created.decision_debt.score
+
+
+def test_analyze_live_pipeline_allows_consecutive_project_saves(
+    isolated_env: tuple[TestClient, Path],
+) -> None:
+    client, _ = isolated_env
+
+    first_resp = client.post(
+        "/api/projects/analyze",
+        json={"raw_text": "Build a modern website quickly.", "project_name": "Site A"},
+    )
+    second_resp = client.post(
+        "/api/projects/analyze",
+        json={"raw_text": "Build a modern website quickly.", "project_name": "Site B"},
+    )
+
+    assert first_resp.status_code == 201
+    assert second_resp.status_code == 201
+    first = AnalyzeResponse.model_validate(first_resp.json())
+    second = AnalyzeResponse.model_validate(second_resp.json())
+    assert first.project_id != second.project_id
+
+    list_resp = client.get("/api/projects")
+    assert list_resp.status_code == 200
+    assert {item["id"] for item in list_resp.json()} == {
+        first.project_id,
+        second.project_id,
+    }
