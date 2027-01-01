@@ -1,6 +1,7 @@
 import type {
   AnalyzeRequest,
   AnalyzeResponse,
+  AudioTranscriptionResponse,
   BriefUpdateRequest,
   ExportRequest,
   ExportResponse,
@@ -62,28 +63,26 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-async function requestJson<T>(
+async function requestApi<T>(
   path: string,
-  options: {
+  init: {
     method?: "GET" | "POST" | "PATCH";
-    body?: unknown;
+    headers?: Record<string, string>;
+    body?: BodyInit;
     signal?: AbortSignal;
   } = {},
 ): Promise<T> {
-  const { method = "GET", body, signal } = options;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
+  const { method = "GET", headers = {}, body, signal } = init;
 
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: {
+        Accept: "application/json",
+        ...headers,
+      },
+      body,
       signal,
     });
   } catch (err) {
@@ -123,6 +122,23 @@ async function requestJson<T>(
   }
 
   return payload as T;
+}
+
+function requestJson<T>(
+  path: string,
+  options: {
+    method?: "GET" | "POST" | "PATCH";
+    body?: unknown;
+    signal?: AbortSignal;
+  } = {},
+): Promise<T> {
+  const { method = "GET", body, signal } = options;
+  return requestApi<T>(path, {
+    method,
+    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
+  });
 }
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -192,4 +208,28 @@ export function exportBrief(
       body: payload,
     },
   );
+}
+
+export function transcribeAudio(
+  audio: Blob | File,
+  options: {
+    filename?: string;
+    language?: string;
+    signal?: AbortSignal;
+  } = {},
+): Promise<AudioTranscriptionResponse> {
+  const formData = new FormData();
+  const fallbackName =
+    audio instanceof File && audio.name ? audio.name : "voice-note.webm";
+  const safeName = options.filename?.trim() || fallbackName;
+  formData.append("file", audio, safeName);
+  if (options.language?.trim()) {
+    formData.append("language", options.language.trim());
+  }
+
+  return requestApi<AudioTranscriptionResponse>("/projects/transcribe", {
+    method: "POST",
+    body: formData,
+    signal: options.signal,
+  });
 }

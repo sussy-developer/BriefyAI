@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     sqlite_db_path: Path = Path("briefready.db")
     spacy_model: str = "en_core_web_sm"
+    whisper_model: str = "base"
+    max_audio_upload_bytes: int = 25 * 1024 * 1024
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     model_config = SettingsConfigDict(

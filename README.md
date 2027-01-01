@@ -7,11 +7,11 @@
 - **No Silent Assumptions:** Negated clauses (`"no animations"`, `"without login"`) are tagged as explicit exclusions rather than dropped or turned into deliverables; hedged wording (`"maybe later"`, `"may not be needed"`) is flagged `unclear`.
 - **Cross-Turn Conflict Detection:** Contradictions across messages (e.g., `"no animations"` vs. `"add smooth animations"`, conflicting page counts, dates, or budgets) flag both sides as `unclear` + `is_conflict=True` without picking a winner automatically.
 - **Smart Domain Playbooks:** Automatically infers `website`, `ecommerce`, `app`, or `redesign` (with manual override) and audits omitted domain traps (payment gateway, GST/tax, iOS vs. Android, live backup, definition of done, etc.).
-- **Local & Private:** Runs 100% locally with FastAPI, spaCy (`en_core_web_sm`), RapidFuzz, and SQLite—no external LLM API keys required.
+- **Local & Private:** Runs 100% locally with FastAPI, spaCy (`en_core_web_sm`), RapidFuzz, FFmpeg + `faster-whisper` (any-format audio/video transcription & browser mic recording), and SQLite—no external LLM API keys required.
 
 ## Deterministic Engine Pipeline
 ```text
-raw_text
+raw_text (or audio/mic upload → FFmpeg 16kHz wav → faster-whisper STT)
   → clean_thread (+ optional segment_voice_transcript)
   → extract_candidates (spaCy) + detect_informal_shorthand (core + Hinglish/Benglish)
   → filter_negations_and_hedges (spaCy dependency + clause scoping)
@@ -35,7 +35,7 @@ Decision Debt is a heuristic `0–100` risk score (`0` = ready to quote, `100` =
 
 ## Project Structure
 
-* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), 11-module NLP/verification engine (`app/engine/`), benchmark and demo-DB scripts (`scripts/run_benchmark.py`, `scripts/reset_demo_db.py`), and 217 unit/integration tests (`tests/`).
+* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), deterministic NLP/verification & local Whisper audio engine (`app/engine/`), benchmark and demo-DB scripts (`scripts/run_benchmark.py`, `scripts/reset_demo_db.py`), and 228 unit/integration tests (`tests/`).
 * `frontend/` — React + TypeScript + Vite + Tailwind CSS workspace (`src/features/`, `src/lib/briefApi.ts`, `src/types/api.ts`) proxying `/api` to `http://127.0.0.1:8000`.
 
 ## Quick Start
@@ -74,6 +74,8 @@ cd backend
 | `GET` | `/api/health` | Backend liveness check |
 | `GET` | `/api/projects` | List saved projects from SQLite |
 | `POST` | `/api/projects/analyze` | Run full deterministic Quote-or-Block pipeline & persist |
+| `POST` | `/api/projects/transcribe` | Transcode any audio/video upload via FFmpeg & transcribe locally via Whisper |
+| `POST` | `/api/projects/analyze-audio` | One-step transcribe + `voice_note_mode=true` pipeline & persist |
 | `GET` | `/api/projects/{project_id}` | Fetch saved project brief, findings, debt, and outreach |
 | `PATCH` | `/api/projects/{project_id}/items/{item_id}` | Human override for finding status/summary + live debt rescore |
 | `PATCH` | `/api/projects/{project_id}/brief` | Save manual edits to brief title and deliverables checklist |
@@ -82,7 +84,7 @@ cd backend
 ## Verification & Benchmark Commands
 
 ```bash
-# Backend lint, benchmark regression & tests (217 tests)
+# Backend lint, benchmark regression & tests (228 tests)
 cd backend
 ./.venv/bin/ruff check app tests scripts
 ./.venv/bin/pytest -v

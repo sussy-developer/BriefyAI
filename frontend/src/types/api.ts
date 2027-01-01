@@ -107,6 +107,14 @@ export interface ExportResponse {
   content: string;
 }
 
+export interface AudioTranscriptionResponse {
+  transcript: string;
+  duration_seconds: number;
+  detected_language: string | null;
+  filename: string | null;
+  model: string;
+}
+
 export interface HealthResponse {
   status: string;
   app?: string;

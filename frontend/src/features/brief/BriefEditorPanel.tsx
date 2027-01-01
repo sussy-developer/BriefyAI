@@ -1,6 +1,8 @@
+import { Copy, Download, Plus, Printer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { MOTION_EASE, gsap, runMotion } from "../../lib/motion";
 import { EXPORT_FORMATS, OUTREACH_TONES } from "../../types/api";
 import type {
   AnalyzeResponse,
@@ -40,6 +42,7 @@ interface BriefEditorPanelProps {
     tone: OutreachTone,
     action: "copy" | "download",
   ) => Promise<void>;
+  onPrintBrief: () => void;
 }
 
 function toggleDeliverableTag(text: string): string {
@@ -68,9 +71,11 @@ export function BriefEditorPanel({
   onSaveBrief,
   isExporting,
   onExportBrief,
+  onPrintBrief,
 }: BriefEditorPanelProps) {
   const { brief } = analysis;
   const nextUidRef = useRef<number>(1);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   const buildDraftList = (entries: string[]): DraftDeliverable[] =>
     entries.map((text) => ({
@@ -91,6 +96,23 @@ export function BriefEditorPanel({
     setDraftDeliverables(buildDraftList(brief.deliverables));
     setValidationError(null);
   }, [analysis.project_id, brief.title, brief.deliverables]);
+
+  useEffect(() => {
+    return runMotion(rootRef.current, () => {
+      gsap.fromTo(
+        "[data-brief-block]",
+        { y: 10, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.28,
+          stagger: 0.04,
+          ease: MOTION_EASE.expo,
+          clearProps: "transform,opacity",
+        },
+      );
+    });
+  }, [analysis.project_id]);
 
   const cleanedDraftDeliverables = useMemo(
     () =>
@@ -170,17 +192,23 @@ export function BriefEditorPanel({
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={rootRef} className="space-y-5 pb-1 pr-1">
       {/* Editable Title & Deliverables */}
-      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
+      <div
+        data-brief-block
+        className="space-y-4 rounded-2xl border-2 border-[#141418] bg-[#F6F4FF]/70 p-4 shadow-[4px_4px_0_#141418] sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Editable Project Brief &amp; Checklist
+            <h3 className="text-[14px] font-semibold tracking-tight text-[#141418]">
+              Project Brief &amp; Deliverables Checklist
             </h3>
-            <p className="text-xs text-slate-500">
-              Edit the title or deliverables list and save to SQLite. Unverified
-              items default to <strong>(To be confirmed)</strong>.
+            <p className="text-xs text-[#6C7382]">
+              Unverified items default to{" "}
+              <span className="font-medium text-[#141418]">
+                (To be confirmed)
+              </span>
+              .
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -189,9 +217,9 @@ export function BriefEditorPanel({
                 type="button"
                 disabled={isSavingBrief}
                 onClick={handleReset}
-                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+                className="studio-btn-trigger"
               >
-                Reset
+                <span className="studio-btn-surface">Reset</span>
               </button>
             )}
             <button
@@ -200,9 +228,11 @@ export function BriefEditorPanel({
               onClick={() => {
                 void handleSave();
               }}
-              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="studio-btn-trigger"
             >
-              {isSavingBrief ? "Saving…" : "Save Brief Changes"}
+              <span data-variant="primary" className="studio-btn-surface">
+                {isSavingBrief ? "Saving…" : "Save Brief Changes"}
+              </span>
             </button>
           </div>
         </div>
@@ -210,9 +240,9 @@ export function BriefEditorPanel({
         <div>
           <label
             htmlFor="brief-title-editor"
-            className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500"
+            className="mb-1.5 block text-xs font-medium text-[#434956]"
           >
-            Brief Title
+            Brief title
           </label>
           <input
             id="brief-title-editor"
@@ -220,7 +250,7 @@ export function BriefEditorPanel({
             value={draftTitle}
             onChange={(event) => setDraftTitle(event.target.value)}
             maxLength={160}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+            className="studio-field font-display w-full rounded-xl bg-white px-3.5 py-2 text-lg font-medium text-[#141418]"
           />
         </div>
 
@@ -229,17 +259,17 @@ export function BriefEditorPanel({
         )}
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Deliverables Checklist ({draftDeliverables.length})
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="tabular-nums text-xs font-semibold text-[#141418]">
+              Deliverables ({draftDeliverables.length})
             </span>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11.5px] text-[#6C7382]">
               Toggle checkbox to switch Confirmed / To be confirmed
             </span>
           </div>
 
           {draftDeliverables.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-black/[0.12] bg-white p-5 text-center text-xs text-[#6C7382]">
               No deliverables listed yet. Add one below.
             </div>
           ) : (
@@ -249,14 +279,14 @@ export function BriefEditorPanel({
                 return (
                   <li
                     key={item.uid}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+                    className="flex items-center gap-2.5 rounded-xl border-2 border-[#141418] bg-white px-3 py-2 shadow-[2px_2px_0_#141418]"
                   >
                     <input
                       type="checkbox"
                       aria-label={`Toggle confirmed status for ${item.text}`}
                       checked={confirmed}
                       onChange={() => handleToggleDeliverable(item.uid)}
-                      className="h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      className="studio-checkbox"
                     />
                     <input
                       type="text"
@@ -265,15 +295,15 @@ export function BriefEditorPanel({
                       onChange={(event) =>
                         handleDeliverableChange(item.uid, event.target.value)
                       }
-                      className="w-full rounded px-1.5 py-1 text-xs text-slate-900 focus:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-indigo-300"
+                      className="w-full rounded-md px-1.5 py-1 text-xs text-[#141418] focus:bg-[#FAFBFD] focus:outline-none focus:ring-2 focus:ring-[#6E56CF]/20"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveDeliverable(item.uid)}
                       aria-label="Remove deliverable"
-                      className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      className="shrink-0 rounded-full p-1 text-[#8A92A1] transition-colors hover:bg-rose-50 hover:text-rose-600"
                     >
-                      ×
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   </li>
                 );
@@ -283,47 +313,54 @@ export function BriefEditorPanel({
 
           <form
             onSubmit={handleAddDeliverable}
-            className="mt-2.5 flex items-center gap-2"
+            className="mt-3 flex items-center gap-2"
           >
             <input
               type="text"
               value={newDeliverable}
               onChange={(event) => setNewDeliverable(event.target.value)}
-              placeholder="Add deliverable (tagged To be confirmed by default)..."
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              placeholder="Add deliverable (tagged To be confirmed by default)…"
+              className="studio-field w-full rounded-full bg-white px-4 py-2 text-xs text-[#141418] placeholder:text-[#6C7382]"
             />
             <button
               type="submit"
               disabled={!newDeliverable.trim()}
-              className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="studio-btn-trigger shrink-0"
             >
-              + Add
+              <span className="studio-btn-surface">
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </span>
             </button>
           </form>
         </div>
       </div>
 
-      {/* Export Controls (Backed by POST /api/projects/{id}/export) */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      {/* Export Controls */}
+      <div
+        data-brief-block
+        className="rounded-2xl border-2 border-[#141418] bg-white p-4 shadow-[4px_4px_0_#141418] sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Export Brief &amp; Client Questions
+            <h3 className="text-[14px] font-semibold tracking-tight text-[#141418]">
+              Export Brief &amp; Questions
             </h3>
-            <p className="text-xs text-slate-500">
-              Rendered from the saved brief via FastAPI with your chosen format
-              and outreach tone.
+            <p className="text-xs text-[#6C7382]">
+              Rendered from the saved brief with your chosen format and outreach
+              tone.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <select
+              name="export_format"
               aria-label="Export format"
               value={exportFormat}
               onChange={(event) =>
                 setExportFormat(event.target.value as ExportFormat)
               }
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-400 focus:outline-none"
+              className="studio-select"
             >
               {EXPORT_FORMATS.map((fmt) => (
                 <option key={fmt} value={fmt}>
@@ -333,12 +370,13 @@ export function BriefEditorPanel({
             </select>
 
             <select
+              name="export_tone"
               aria-label="Export outreach tone"
               value={selectedTone}
               onChange={(event) =>
                 onToneChange(event.target.value as OutreachTone)
               }
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-400 focus:outline-none"
+              className="studio-select"
             >
               {OUTREACH_TONES.map((tone) => (
                 <option key={tone} value={tone}>
@@ -353,9 +391,12 @@ export function BriefEditorPanel({
               onClick={() => {
                 void onExportBrief(exportFormat, selectedTone, "copy");
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
+              className="studio-btn-trigger"
             >
-              {isExporting ? "Exporting…" : "Copy Export"}
+              <span className="studio-btn-surface">
+                <Copy className="h-3.5 w-3.5" />
+                <span>{isExporting ? "Exporting…" : "Copy Export"}</span>
+              </span>
             </button>
 
             <button
@@ -364,29 +405,43 @@ export function BriefEditorPanel({
               onClick={() => {
                 void onExportBrief(exportFormat, selectedTone, "download");
               }}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              className="studio-btn-trigger"
             >
-              Download File
+              <span data-variant="primary" className="studio-btn-surface">
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Download</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onPrintBrief}
+              className="studio-btn-trigger"
+            >
+              <span className="studio-btn-surface">
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Print PDF</span>
+              </span>
             </button>
           </div>
         </div>
 
         {hasUnsavedChanges && (
-          <p className="mt-2 text-xs text-amber-700">
+          <p className="mt-2.5 text-xs text-amber-800">
             You have unsaved edits above — click{" "}
-            <strong>Save Brief Changes</strong> before exporting to include
-            them.
+            <strong className="font-semibold">Save Brief Changes</strong> before
+            exporting or printing to include them.
           </p>
         )}
       </div>
 
       {/* Structured Brief Snapshot */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
-          <h4 className="text-xs font-semibold text-emerald-900">
+      <div data-brief-block className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border-2 border-[#141418] bg-emerald-50/75 p-3.5 shadow-[4px_4px_0_#141418]">
+          <h4 className="tabular-nums text-xs font-bold text-emerald-950">
             Confirmed ({brief.confirmed_items.length})
           </h4>
-          <ul className="mt-1.5 space-y-1 text-xs text-emerald-950/90">
+          <ul className="mt-2 space-y-1.5 text-xs text-emerald-950/90">
             {brief.confirmed_items.length === 0 ? (
               <li className="text-emerald-700/80">None confirmed yet.</li>
             ) : (
@@ -399,11 +454,11 @@ export function BriefEditorPanel({
           </ul>
         </div>
 
-        <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
-          <h4 className="text-xs font-semibold text-amber-900">
+        <div className="rounded-2xl border-2 border-[#141418] bg-amber-50/75 p-3.5 shadow-[4px_4px_0_#141418]">
+          <h4 className="tabular-nums text-xs font-bold text-amber-950">
             Unclear / Conflict ({brief.unclear_items.length})
           </h4>
-          <ul className="mt-1.5 space-y-1 text-xs text-amber-950/90">
+          <ul className="mt-2 space-y-1.5 text-xs text-amber-950/90">
             {brief.unclear_items.length === 0 ? (
               <li className="text-amber-700/80">None flagged.</li>
             ) : (
@@ -417,11 +472,11 @@ export function BriefEditorPanel({
           </ul>
         </div>
 
-        <div className="rounded-lg border border-rose-200 bg-rose-50/40 p-3">
-          <h4 className="text-xs font-semibold text-rose-900">
+        <div className="rounded-2xl border-2 border-[#141418] bg-rose-50/75 p-3.5 shadow-[4px_4px_0_#e11d48]">
+          <h4 className="tabular-nums text-xs font-bold text-rose-950">
             Missing ({brief.missing_items.length})
           </h4>
-          <ul className="mt-1.5 space-y-1 text-xs text-rose-950/90">
+          <ul className="mt-2 space-y-1.5 text-xs text-rose-950/90">
             {brief.missing_items.length === 0 ? (
               <li className="text-rose-700/80">No missing decisions.</li>
             ) : (

@@ -69,3 +69,13 @@ class ExportResponse(BaseModel):
     tone: OutreachTone
     filename: str
     content: str
+
+
+class AudioTranscriptionResponse(BaseModel):
+    """Speech-to-text transcription output ready for Quote-or-Block scoping."""
+
+    transcript: str = Field(min_length=1)
+    duration_seconds: float = Field(ge=0.0)
+    detected_language: str | None = None
+    filename: str | None = None
+    model: str

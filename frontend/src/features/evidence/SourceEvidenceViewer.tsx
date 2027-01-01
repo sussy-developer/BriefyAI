@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { MOTION_EASE, gsap, prefersReducedMotion, runMotion } from "../../lib/motion";
 import type { FindingItem, TextSpan } from "../../types/api";
 
 interface SourceEvidenceViewerProps {
@@ -92,18 +93,18 @@ function buildNonOverlappingHighlights(
 
 function highlightClass(finding: FindingItem, isActive: boolean): string {
   if (isActive) {
-    return "rounded bg-indigo-600 px-0.5 font-semibold text-white ring-2 ring-indigo-300";
+    return "rounded-sm bg-[#141418] px-1 py-0.5 font-medium text-white ring-2 ring-[#6E56CF]/35";
   }
   if (finding.is_conflict) {
-    return "rounded bg-rose-200/90 px-0.5 text-rose-950 hover:bg-rose-300";
+    return "rounded-sm bg-rose-100 px-0.5 text-rose-950 underline decoration-rose-400/70 decoration-wavy hover:bg-rose-200/80";
   }
   if (finding.status === "unclear") {
-    return "rounded bg-amber-200/90 px-0.5 text-amber-950 hover:bg-amber-300";
+    return "rounded-sm bg-amber-100 px-0.5 text-amber-950 hover:bg-amber-200/80";
   }
   if (finding.category === "exclusion") {
-    return "rounded bg-slate-200 px-0.5 text-slate-800 line-through hover:bg-slate-300";
+    return "rounded-sm bg-slate-200/80 px-0.5 text-[#334155] line-through hover:bg-slate-300/80";
   }
-  return "rounded bg-emerald-200/80 px-0.5 text-emerald-950 hover:bg-emerald-300";
+  return "rounded-sm bg-emerald-100/85 px-0.5 text-emerald-950 hover:bg-emerald-200/80";
 }
 
 export function SourceEvidenceViewer({
@@ -113,6 +114,9 @@ export function SourceEvidenceViewer({
   onSelectFinding,
 }: SourceEvidenceViewerProps) {
   const [focusedOnly, setFocusedOnly] = useState<boolean>(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const anchorBannerRef = useRef<HTMLDivElement | null>(null);
+  const textBoxRef = useRef<HTMLDivElement | null>(null);
   const activeMarkRef = useRef<HTMLButtonElement | null>(null);
 
   const activeFinding = useMemo(
@@ -141,14 +145,86 @@ export function SourceEvidenceViewer({
     [findings, rawText.length],
   );
 
+  // Aperture panel reveal + sequential Quote-or-Block evidence highlight scan
   useEffect(() => {
-    if (activeFindingId && activeMarkRef.current) {
+    return runMotion(sectionRef.current, () => {
+      const tl = gsap.timeline();
+      tl.fromTo(
+        sectionRef.current,
+        { clipPath: "inset(0 0 8% 0 round 16px)", y: 10, opacity: 0 },
+        {
+          clipPath: "inset(0 0 0% 0 round 16px)",
+          y: 0,
+          opacity: 1,
+          duration: 0.38,
+          ease: MOTION_EASE.expo,
+          clearProps: "clipPath,transform,opacity",
+        },
+      ).fromTo(
+        "[data-evidence-mark]",
+        { opacity: 0.25 },
+        {
+          opacity: 1,
+          duration: 0.28,
+          stagger: { amount: 0.26, from: "start" },
+          ease: MOTION_EASE.expo,
+          clearProps: "opacity",
+        },
+        "-=0.18",
+      );
+    });
+  }, [rawText]);
+
+  useEffect(() => {
+    if (!activeFindingId) {
+      return;
+    }
+    if (activeMarkRef.current) {
       activeMarkRef.current.scrollIntoView({
-        behavior: "smooth",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
         block: "nearest",
       });
+      if (!prefersReducedMotion()) {
+        gsap.fromTo(
+          activeMarkRef.current,
+          { opacity: 0.6 },
+          {
+            opacity: 1,
+            duration: 0.22,
+            ease: MOTION_EASE.expo,
+            clearProps: "opacity",
+          },
+        );
+      }
+    }
+    if (anchorBannerRef.current && !prefersReducedMotion()) {
+      gsap.fromTo(
+        anchorBannerRef.current,
+        { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+        {
+          clipPath: "inset(0 0 0% 0)",
+          opacity: 1,
+          duration: 0.24,
+          ease: MOTION_EASE.expo,
+          clearProps: "clipPath,opacity",
+        },
+      );
     }
   }, [activeFindingId]);
+
+  useEffect(() => {
+    if (!textBoxRef.current || prefersReducedMotion()) {
+      return;
+    }
+    const tween = gsap.fromTo(
+      textBoxRef.current,
+      { opacity: 0.65 },
+      { opacity: 1, duration: 0.2, ease: "power2.out", clearProps: "opacity" },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [focusedOnly]);
 
   const chunks: Array<
     | { kind: "text"; key: string; text: string }
@@ -180,27 +256,32 @@ export function SourceEvidenceViewer({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+    <section
+      ref={sectionRef}
+      className="studio-card overflow-hidden rounded-2xl"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#141418]/12 bg-[#F6F4FF]/70 px-5 py-4">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-[15px] font-bold tracking-tight text-[#141418]">
             Span Provenance
           </h2>
-          <p className="text-xs text-slate-500">
-            {anchoredCount} verbatim{" "}
-            {anchoredCount === 1 ? "anchor" : "anchors"} linked to the immutable
-            original request. Click any highlight to inspect.
+          <p className="mt-0.5 text-xs text-[#434956]">
+            <span className="tabular-nums font-bold text-[#141418]">
+              {anchoredCount}
+            </span>{" "}
+            verbatim {anchoredCount === 1 ? "anchor" : "anchors"} linked to the
+            original request
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium">
+        <div className="inline-flex rounded-full border-2 border-[#141418] bg-[#EFF2F8] p-0.5 text-[11.5px] font-semibold shadow-[2px_2px_0_#141418]">
           <button
             type="button"
             onClick={() => setFocusedOnly(false)}
-            className={`rounded-md px-2.5 py-1 transition ${
+            className={`rounded-full px-3 py-1 transition-colors ${
               !focusedOnly
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "border-[1.5px] border-[#141418] bg-[#5b43be] text-white"
+                : "border-[1.5px] border-transparent text-[#434956] hover:text-[#141418]"
             }`}
           >
             All Anchors
@@ -208,10 +289,10 @@ export function SourceEvidenceViewer({
           <button
             type="button"
             onClick={() => setFocusedOnly(true)}
-            className={`rounded-md px-2.5 py-1 transition ${
+            className={`rounded-full px-3 py-1 transition-colors ${
               focusedOnly
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "border-[1.5px] border-[#141418] bg-[#5b43be] text-white"
+                : "border-[1.5px] border-transparent text-[#434956] hover:text-[#141418]"
             }`}
           >
             Focused Only
@@ -220,53 +301,67 @@ export function SourceEvidenceViewer({
       </div>
 
       {activeFinding && activeSpan ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/70 px-4 py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 text-indigo-950">
-            <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+        <div
+          ref={anchorBannerRef}
+          className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#141418]/15 bg-[#EAE4FF]/70 px-5 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-[#141418]">
+            <span className="tabular-nums rounded-md border-[1.5px] border-[#141418] bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#5b43be]">
               [{activeSpan.start}:{activeSpan.end}]
             </span>
-            <span className="font-semibold">
+            <span className="font-bold capitalize">
               {activeFinding.is_conflict
                 ? "Conflict"
                 : activeFinding.category === "exclusion"
                   ? "Excluded"
                   : activeFinding.status}
             </span>
-            <span className="text-indigo-700">· {activeFinding.category}</span>
+            <span className="rounded-full border border-[#141418]/20 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#141418]">
+              {activeFinding.category}
+            </span>
             {activeSpan.sender && (
-              <span className="text-indigo-700">· {activeSpan.sender}</span>
+              <span className="font-medium text-[#434956]">{activeSpan.sender}</span>
             )}
             {activeSpan.timestamp && (
-              <span className="text-indigo-600">({activeSpan.timestamp})</span>
+              <span className="text-[#6C7382]">({activeSpan.timestamp})</span>
             )}
           </div>
           <button
             type="button"
             onClick={() => onSelectFinding(null)}
-            className="text-xs font-medium text-indigo-700 hover:underline"
+            className="studio-btn-trigger"
           >
-            Clear
+            <span data-size="sm" className="studio-btn-surface">
+              Clear
+            </span>
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-[11px] text-slate-600">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-xs bg-emerald-300" /> Confirmed
+        <div className="flex flex-wrap items-center gap-4 border-b-2 border-[#141418]/10 bg-[#FAFBFD] px-5 py-2.5 text-[11.5px] font-semibold text-[#141418]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-[#141418] bg-emerald-400" />
+            Confirmed
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-xs bg-amber-300" /> Unclear
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-[#141418] bg-amber-400" />
+            Unclear
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-xs bg-rose-300" /> Conflict
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-[#141418] bg-rose-400" />
+            Conflict
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-xs bg-slate-300" /> Excluded
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full border border-[#141418] bg-slate-300" />
+            Excluded
           </span>
         </div>
       )}
 
-      <div className="p-4">
-        <div className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50/60 p-3 font-mono text-xs leading-relaxed text-slate-800">
+      <div className="p-4 sm:p-5">
+        <div
+          ref={textBoxRef}
+          className="studio-field h-60 min-h-36 max-h-[34rem] resize-y overflow-y-auto whitespace-pre-wrap break-words rounded-xl p-4 font-mono text-[12px] leading-relaxed text-[#1E222B]"
+        >
           {chunks.length === 0
             ? rawText
             : chunks.map((chunk) => {
@@ -277,6 +372,7 @@ export function SourceEvidenceViewer({
                 const isActive = finding.id === activeFindingId;
                 return (
                   <button
+                    data-evidence-mark
                     key={chunk.key}
                     ref={isActive ? activeMarkRef : undefined}
                     type="button"
@@ -284,7 +380,7 @@ export function SourceEvidenceViewer({
                       onSelectFinding(isActive ? null : finding.id)
                     }
                     title={`${finding.summary} [${start}:${end}]`}
-                    className={`inline cursor-pointer text-left font-mono text-xs transition focus:outline-none focus:ring-2 focus:ring-indigo-400 ${highlightClass(finding, isActive)}`}
+                    className={`inline cursor-pointer text-left font-mono text-[12px] transition focus-visible:outline-2 focus-visible:outline-[#6E56CF] ${highlightClass(finding, isActive)}`}
                   >
                     {rawText.slice(start, end)}
                   </button>
