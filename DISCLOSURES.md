@@ -11,4 +11,4 @@ In accordance with event General Rules (Rules 5, 6, and 7), this file documents 
 - Core product logic (`engine/` modules, SQLite persistence implementation, UI feature logic, and benchmark evaluations) is developed within the official build window.
 
 ## 3. AI Tool Usage
-- AI coding assistance was used during planning, presentation preparation, and initial modular environment scaffolding.
+- AI coding assistance was used during planning, presentation preparation, modular environment scaffolding, iterative implementation review, and test authoring, with all logic verified through automated tests and local execution.

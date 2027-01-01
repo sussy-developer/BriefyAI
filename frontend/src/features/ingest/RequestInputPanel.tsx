@@ -22,7 +22,7 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
   },
   {
     id: "rohan-whatsapp",
-    label: "WhatsApp Conflict (Hinglish)",
+    label: "WhatsApp Conflict (E-commerce)",
     projectName: "Rohan T-Shirt Store",
     voiceNoteMode: false,
     hinglishPackEnabled: true,
@@ -31,6 +31,28 @@ const DEMO_PRESETS: readonly DemoPreset[] = [
       "[11:18, 29/12] Rohan: amar t-shirt brand er jonno ekta modern online store lagbe, no animations.\n" +
       "[11:19, 29/12] Rohan: Home, Shop, Contact page thakbe r cart option chai. Actually, add smooth animations to every section.\n" +
       "[11:20, 29/12] Rohan: urgent hai plz asap baniye dao, budget tight ache.",
+  },
+  {
+    id: "voice-app",
+    label: "Voice Note (App)",
+    projectName: "Booking App Voice Note",
+    voiceNoteMode: true,
+    hinglishPackEnabled: true,
+    rawText:
+      "hi we need a mobile booking app with booking calendar and push notifications " +
+      "also maybe add dark mode later " +
+      "actually wait no we do not need a blog and launch before next Friday",
+  },
+  {
+    id: "redesign-fix",
+    label: "Redesign / Bug Fix",
+    projectName: "Checkout Fix & Redesign",
+    voiceNoteMode: false,
+    hinglishPackEnabled: true,
+    rawText:
+      "We need a redesign of our existing website and bug fixes for the contact form. " +
+      "Just a small tweak — should only take a couple hours. " +
+      "Make it user-friendly and SEO-ready. Launch by EOD.",
   },
   {
     id: "clear-ecommerce",
