@@ -60,6 +60,18 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Open `http://127.0.0.1:5173`. The header status pill will turn **Local API Online · Private**.
 
+## Deployment (Render + Vercel)
+
+1. **Backend on Render** (uses [`render.yaml`](render.yaml) and [`backend/Dockerfile`](backend/Dockerfile)):
+   - In Render, click **New → Blueprint** and connect this repository.
+   - Render builds the Docker image with `ffmpeg`, `en_core_web_sm`, and the `tiny` Whisper model pre-baked (sized for Render's 512 MB free tier), auto-seeds the 5 demo briefs if SQLite doesn't exist yet, and checks `/api/health`.
+   - Set `CORS_ORIGINS` (comma-separated or JSON array) if you attach a custom frontend domain; `CORS_ORIGIN_REGEX=^https://.*\.vercel\.app$` already allows Vercel preview & production domains.
+   - *(Optional, Starter plan+)* Uncomment the `disk:` block in `render.yaml` and set `SQLITE_DB_PATH=/var/data/briefready.db` to persist SQLite across redeploys.
+
+2. **Frontend on Vercel** (uses [`frontend/vercel.json`](frontend/vercel.json)):
+   - In Vercel, import the repository and set **Root Directory** to `frontend`.
+   - Add environment variable `VITE_API_BASE_URL=https://<your-render-service>.onrender.com` and deploy.
+
 ### 3. Reset or Seed Demo Database (Optional)
 ```bash
 cd backend

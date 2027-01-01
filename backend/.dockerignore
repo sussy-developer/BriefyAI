@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.venv/
+frontend/
+__pycache__/
+*.py[cod]
+*$py.class
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+tests/
