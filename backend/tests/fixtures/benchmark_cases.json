@@ -1,0 +1,233 @@
+[
+  {
+    "id": "vague_website_oneliner",
+    "description": "Vague one-liner website inquiry with subjective style and speed wording",
+    "request": {
+      "raw_text": "Build a modern website quickly.",
+      "project_name": "Modern Website Inquiry",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "website",
+      "has_conflict": false,
+      "debt_min": 70,
+      "debt_max": 85,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["website"],
+      "expected_unclear_quotes": ["modern", "quickly"],
+      "expected_exclusions": [],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "rohan_whatsapp_hinglish_conflict",
+    "description": "Multi-turn WhatsApp thread with Hinglish/Benglish shorthand and animation conflict",
+    "request": {
+      "raw_text": "[11:18, 29/12] Rohan: hi bro\n[11:18, 29/12] Rohan: amar t-shirt brand er jonno ekta modern online store lagbe, no animations.\n[11:19, 29/12] Rohan: Home, Shop, Contact page thakbe r cart option chai. Actually, add smooth animations to every section.\n[11:20, 29/12] Rohan: urgent hai plz asap baniye dao, budget tight ache.",
+      "project_name": "Rohan T-Shirt Store",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "ecommerce",
+      "has_conflict": true,
+      "min_conflict_items": 2,
+      "top_question_priority": 1,
+      "debt_min": 80,
+      "debt_max": 95,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["online store", "Home, Shop, Contact page", "cart option"],
+      "expected_unclear_quotes": ["animations", "smooth animations", "urgent hai", "plz asap", "budget tight ache"],
+      "expected_exclusions": [],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "complete_ecommerce_zero_debt",
+    "description": "Fully specified e-commerce request settling all universal and domain traps",
+    "request": {
+      "raw_text": "Build an ecommerce website with Razorpay checkout, GST invoicing, shipping zones, 15 products, and return flow. Budget is ₹50,000, launch on 2027-02-01. We already have the logo. My co-founder needs to sign off.",
+      "project_name": "Complete Store Spec",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "ecommerce",
+      "has_conflict": false,
+      "debt_min": 0,
+      "debt_max": 0,
+      "min_questions": 0,
+      "max_questions": 0,
+      "expected_confirmed_quotes": ["ecommerce website", "Razorpay", "GST invoicing", "shipping zones", "15 products", "return flow", "₹50,000", "2027-02-01"],
+      "expected_unclear_quotes": [],
+      "expected_exclusions": [],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "voice_note_booking_app",
+    "description": "Run-on voice transcript for a mobile booking app with hedge, exclusion, and relative date",
+    "request": {
+      "raw_text": "hi we need a mobile booking app with booking calendar and push notifications also maybe add dark mode later actually wait no we do not need a blog and launch before next Friday",
+      "project_name": "Booking App Voice Note",
+      "voice_note_mode": true,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "app",
+      "has_conflict": false,
+      "debt_min": 40,
+      "debt_max": 90,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["booking calendar", "push notifications"],
+      "expected_unclear_quotes": ["dark mode", "before next Friday"],
+      "expected_exclusions": ["blog"],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "redesign_checkout_bugfix",
+    "description": "Existing site redesign and bug fix request with effort minimizer and subjective quality cues",
+    "request": {
+      "raw_text": "We need a redesign of our existing website and bug fixes for the contact form. Just a small tweak — should only take a couple hours. Make it user-friendly and SEO-ready. Launch by EOD.",
+      "project_name": "Checkout Fix & Redesign",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "redesign",
+      "has_conflict": false,
+      "debt_min": 65,
+      "debt_max": 95,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["redesign", "bug fixes", "contact form"],
+      "expected_unclear_quotes": ["user-friendly", "SEO-ready", "by EOD"],
+      "expected_exclusions": [],
+      "expected_missing_suffixes": ["gap-redesign-definition-of-fixed"],
+      "forbidden_missing_suffixes": ["gap-definition-of-done"],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "email_thread_quoted_reply_noise",
+    "description": "Email request where quoted older reply mentions e-commerce but active request is a portfolio website",
+    "request": {
+      "raw_text": "Hi team,\nWe need a simple portfolio website with 3 pages.\nThanks,\nRohan\nOn Mon, Dec 29, 2026 at 10:15 AM Dev <dev@example.com> wrote:\n> Earlier we discussed an ecommerce online store with Shopify and cart.",
+      "project_name": "Portfolio Email Thread",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "website",
+      "has_conflict": false,
+      "debt_min": 40,
+      "debt_max": 85,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["portfolio website", "3 pages"],
+      "expected_unclear_quotes": ["simple"],
+      "expected_exclusions": [],
+      "forbidden_quotes": ["shopify", "online store", "cart"]
+    }
+  },
+  {
+    "id": "multi_turn_timeline_and_page_conflict",
+    "description": "Cross-turn contradiction on both total page count (3 vs 5) and duration (1 week vs 4 weeks)",
+    "request": {
+      "raw_text": "[10:00, 30/12] Ananya: Build a business website with three pages within one week.\n[10:05, 30/12] Ananya: Actually make it five separate pages and launch in four weeks.",
+      "project_name": "Conflicting Scope Thread",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "website",
+      "has_conflict": true,
+      "min_conflict_items": 4,
+      "top_question_priority": 1,
+      "debt_min": 75,
+      "debt_max": 98,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["business website"],
+      "expected_unclear_quotes": ["three pages", "five separate pages", "within one week", "in four weeks"],
+      "expected_exclusions": [],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "budget_conflict_and_provider_swap",
+    "description": "Razorpay instead of Stripe (non-conflicting swap) paired with a cross-turn INR budget contradiction",
+    "request": {
+      "raw_text": "[09:10, 30/12] Kabir: Build an online store with Razorpay, not Stripe. Budget is ₹15,000.\n[09:15, 30/12] Kabir: Update — budget is ₹50,000.",
+      "project_name": "Budget Revision Store",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "ecommerce",
+      "has_conflict": true,
+      "min_conflict_items": 2,
+      "top_question_priority": 1,
+      "debt_min": 65,
+      "debt_max": 95,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["online store", "Razorpay"],
+      "expected_unclear_quotes": ["₹15,000", "₹50,000"],
+      "expected_exclusions": ["Stripe"],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "hedged_negation_and_approval_vagueness",
+    "description": "Hedged negation stays unclear rather than excluded; missing currency and approval ambiguity flagged",
+    "request": {
+      "raw_text": "Build a web app with an admin dashboard. Payment integration may not be needed. Budget is 15k. I'll know it when I see it.",
+      "project_name": "Hedged Web App",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "app",
+      "has_conflict": false,
+      "debt_min": 65,
+      "debt_max": 95,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": ["web app", "admin dashboard"],
+      "expected_unclear_quotes": ["Payment integration", "Budget is 15k", "I'll know it when I see it"],
+      "expected_exclusions": [],
+      "forbidden_exclusions": ["payment integration"],
+      "forbidden_quotes": []
+    }
+  },
+  {
+    "id": "pure_boilerplate_guardrail",
+    "description": "Pure greeting and sign-off produces zero hallucinated confirmed or unclear findings",
+    "request": {
+      "raw_text": "Hi bro\nThanks & regards,",
+      "project_name": "Empty Greeting",
+      "voice_note_mode": false,
+      "hinglish_pack_enabled": true
+    },
+    "expected": {
+      "archetype": "website",
+      "has_conflict": false,
+      "exact_confirmed_count": 0,
+      "exact_unclear_count": 0,
+      "debt_min": 60,
+      "debt_max": 90,
+      "min_questions": 3,
+      "max_questions": 5,
+      "expected_confirmed_quotes": [],
+      "expected_unclear_quotes": [],
+      "expected_exclusions": [],
+      "forbidden_quotes": []
+    }
+  }
+]

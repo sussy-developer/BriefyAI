@@ -1,8 +1,10 @@
 import re
+from collections.abc import Sequence
 from dataclasses import replace
 
 from spacy.tokens import Doc, Token
 
+from app.engine.cleaning.thread_cleaner import CleanedSegment
 from app.engine.extraction.nlp_pipeline import CandidateRequirement, get_nlp
 
 _EXCLUDABLE_CATEGORIES = frozenset(
@@ -81,19 +83,33 @@ _CLAUSE_NEGATION_RE = re.compile(
 )
 
 
-def _split_clause_bounds(raw_text: str) -> list[tuple[int, int]]:
-    """Split raw_text into sentence/clause intervals while keeping original offsets."""
+def _split_clause_bounds(
+    raw_text: str,
+    segments: Sequence[CleanedSegment] | None = None,
+) -> list[tuple[int, int]]:
+    """Split raw_text (bounded by segments if supplied) into clause intervals."""
     if not raw_text:
         return []
 
+    base_spans: list[tuple[int, int]]
+    if segments is not None:
+        base_spans = [
+            (seg.raw_start, seg.raw_end)
+            for seg in segments
+            if 0 <= seg.raw_start < seg.raw_end <= len(raw_text)
+        ]
+    else:
+        base_spans = [(0, len(raw_text))]
+
     hard_spans: list[tuple[int, int]] = []
-    pos = 0
-    for match in _LINE_OR_HARD_SEP_RE.finditer(raw_text):
-        if match.start() > pos:
-            hard_spans.append((pos, match.start()))
-        pos = match.end()
-    if pos < len(raw_text):
-        hard_spans.append((pos, len(raw_text)))
+    for base_start, base_end in base_spans:
+        pos = base_start
+        for match in _LINE_OR_HARD_SEP_RE.finditer(raw_text, base_start, base_end):
+            if match.start() > pos:
+                hard_spans.append((pos, match.start()))
+            pos = match.end()
+        if pos < base_end:
+            hard_spans.append((pos, base_end))
 
     clause_spans: list[tuple[int, int]] = []
     for start, end in hard_spans:
@@ -337,20 +353,23 @@ def _apply_classification(
 def filter_negations_and_hedges(
     candidates: list[CandidateRequirement],
     raw_text: str | None = None,
+    segments: Sequence[CleanedSegment] | None = None,
 ) -> list[CandidateRequirement]:
     """Use spaCy dependency parsing to tag negated exclusions and hedged items.
 
     When `raw_text` is provided, each candidate is analyzed inside its enclosing
-    clause via its immutable `[raw_start, raw_end)` offsets. Negated items are
-    retained with `category="exclusion"` rather than dropped so conflict
-    detection and audit views keep full provenance.
+    clause via its immutable `[raw_start, raw_end)` offsets (optionally scoped
+    by cleaned/segmented `segments` so unpunctuated voice pivots do not leak
+    hedges or negations across adjacent clauses). Negated items are retained
+    with `category="exclusion"` rather than dropped so conflict detection and
+    audit views keep full provenance.
 
     Owner: Track 2 — Parnavo Goswami.
     """
     if not candidates:
         return []
 
-    clause_bounds = _split_clause_bounds(raw_text) if raw_text else []
+    clause_bounds = _split_clause_bounds(raw_text, segments) if raw_text else []
     contexts: list[tuple[str, int, int]] = []
     for candidate in candidates:
         enclosing = (

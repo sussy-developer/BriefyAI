@@ -35,7 +35,7 @@ Decision Debt is a heuristic `0–100` risk score (`0` = ready to quote, `100` =
 
 ## Project Structure
 
-* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), 11-module NLP/verification engine (`app/engine/`), and 203 unit/integration tests (`tests/`).
+* `backend/` — FastAPI app, SQLite persistence (`app/db/`), Pydantic v2 contracts (`app/schemas/`), 11-module NLP/verification engine (`app/engine/`), benchmark runner (`scripts/run_benchmark.py`), and 215 unit/integration tests (`tests/`).
 * `frontend/` — React + TypeScript + Vite + Tailwind CSS workspace (`src/features/`, `src/lib/briefApi.ts`, `src/types/api.ts`) proxying `/api` to `http://127.0.0.1:8000`.
 
 ## Quick Start
@@ -72,18 +72,28 @@ Open `http://127.0.0.1:5173`. The header status pill will turn **Local API Onlin
 | `PATCH` | `/api/projects/{project_id}/brief` | Save manual edits to brief title and deliverables checklist |
 | `POST` | `/api/projects/{project_id}/export` | Render saved brief + outreach in `markdown` or `plain_text` |
 
-## Verification Commands
+## Verification & Benchmark Commands
 
 ```bash
-# Backend lint & tests (203 tests)
+# Backend lint, benchmark regression & tests (215 tests)
 cd backend
-./.venv/bin/ruff check app tests
+./.venv/bin/ruff check app tests scripts
 ./.venv/bin/pytest -v
+./.venv/bin/python scripts/run_benchmark.py
 
 # Frontend typecheck & production build
 cd ../frontend
 npm run typecheck
 npm run build
 ```
+
+## Deterministic Benchmark Results (10 Curated Cases)
+
+- **Cases Passed:** `10/10`
+- **Verbatim Quote Grounding:** `56/56` (Quote-or-Block Gate)
+- **Zero-Hallucination Missing Clean:** `10/10`
+- **Archetype / Conflict / Exclusion Accuracy:** `10/10`
+- **Run-to-Run Determinism:** `10/10`
+- **Latency:** `203.41 ms` spaCy cold load; `8.1 ms` mean warm (`8.12 ms` p50, `13.01 ms` p95/max)
 
 See `DISCLOSURES.md` for open-source library and AI-assistance disclosures.

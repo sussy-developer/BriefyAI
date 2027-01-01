@@ -265,3 +265,25 @@ def test_chained_with_quote_gate_verifies_exclusions_and_offsets() -> None:
             raw[finding.evidence.start : finding.evidence.end]
             == finding.evidence.quote
         )
+
+
+def test_segment_boundaries_prevent_cross_clause_hedge_leakage_in_voice_notes() -> None:
+    raw = (
+        "hi we need a mobile booking app with booking calendar and push notifications "
+        "also maybe add dark mode later "
+        "actually wait no we do not need a blog and launch before next Friday"
+    )
+    segmented = segment_voice_transcript(clean_thread(raw))
+    candidates = extract_candidates(segmented)
+    filtered = filter_negations_and_hedges(
+        candidates,
+        raw_text=raw,
+        segments=segmented,
+    )
+    lookup = _by_phrase(filtered)
+
+    assert lookup["booking calendar"].is_ambiguous is False
+    assert lookup["push notifications"].is_ambiguous is False
+    assert lookup["dark mode"].is_ambiguous is True
+    assert lookup["blog"].category == "exclusion"
+    assert lookup["blog"].is_ambiguous is False

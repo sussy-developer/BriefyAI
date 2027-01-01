@@ -41,7 +41,11 @@ class BriefPipeline:
         ]
 
         # 3. Tag clause-scoped negations/hedges and enforce Quote-or-Block verification.
-        filtered = filter_negations_and_hedges(candidates, raw_text=raw_text)
+        filtered = filter_negations_and_hedges(
+            candidates,
+            raw_text=raw_text,
+            segments=segments,
+        )
         verified = verify_candidates(raw_text, filtered)
 
         # 4. Infer project archetype (respecting manual override) and audit missing traps.
